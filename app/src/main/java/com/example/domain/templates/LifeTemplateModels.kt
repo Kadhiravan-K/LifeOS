@@ -74,7 +74,8 @@ data class TemplateProjectDef(
     val name: String,
     val emoji: String = "📁",
     val colorId: String = "blue",
-    val description: String = ""
+    val description: String = "",
+    val soundEffect: String? = null
 )
 
 data class TemplateChallengeDef(
@@ -108,7 +109,8 @@ data class LifeTemplate(
     val projects: List<TemplateProjectDef> = emptyList(),
     val challenge: TemplateChallengeDef? = null,
     val tags: List<String> = emptyList(),
-    val variants: List<TemplateVariant> = emptyList()
+    val variants: List<TemplateVariant> = emptyList(),
+    val accentColorId: String? = null
 ) {
     val iconEmoji: String
         get() = emoji
@@ -149,6 +151,7 @@ data class TemplateBundle(
     val emoji: String,
     val isSpecialCollection: Boolean = false,
     val templateIds: List<String>,
-    val bonusXp: Int = 50
+    val bonusXp: Int = 50,
+    val accentColorId: String? = null
 )
 

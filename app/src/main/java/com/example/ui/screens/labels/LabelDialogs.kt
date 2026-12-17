@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
@@ -33,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.model.ColorOrderingMode
 import com.example.domain.model.LabelItem
+import com.example.domain.model.SemanticLabelColorEngine
 import com.example.domain.model.TodoistColorPalette
 import com.example.ui.components.TodoistColorPickerSheet
 
@@ -66,21 +70,28 @@ fun EditLabelBottomSheet(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(label?.name ?: "") }
-    var selectedColorId by remember { mutableStateOf(label?.colorId ?: "blue") }
+    var hasManualColorOverride by remember(label?.id) { mutableStateOf(label != null) }
+    var selectedColorId by remember(label?.id) {
+        mutableStateOf(label?.colorId ?: SemanticLabelColorEngine.resolveColorId(""))
+    }
     var isFavorite by remember { mutableStateOf(label?.isFavorite ?: false) }
     var showColorPicker by remember { mutableStateOf(false) }
 
     val currentColor = TodoistColorPalette.getColorById(selectedColorId)
     val maxChars = 40
 
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = Modifier.testTag("edit_label_bottom_sheet")
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -128,7 +139,14 @@ fun EditLabelBottomSheet(
             // Name field with character counter
             OutlinedTextField(
                 value = name,
-                onValueChange = { if (it.length <= maxChars) name = it },
+                onValueChange = { updated ->
+                    if (updated.length <= maxChars) {
+                        name = updated
+                        if (!hasManualColorOverride) {
+                            selectedColorId = SemanticLabelColorEngine.resolveColorId(updated)
+                        }
+                    }
+                },
                 label = { Text("Label Name") },
                 placeholder = { Text("e.g. important, reading") },
                 leadingIcon = {
@@ -185,14 +203,15 @@ fun EditLabelBottomSheet(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Color",
+                                text = if (hasManualColorOverride) "Color · Custom" else "Color · Semantic Auto",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
                                 text = currentColor.name,
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.testTag("label_selected_color_name")
                             )
                         }
                     }
@@ -260,6 +279,7 @@ fun EditLabelBottomSheet(
             customOrder = colorCustomOrder,
             onColorSelected = { color ->
                 selectedColorId = color.id
+                hasManualColorOverride = true
                 showColorPicker = false
             },
             onModeChanged = onModeChanged,

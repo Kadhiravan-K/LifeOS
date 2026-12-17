@@ -1,12 +1,16 @@
 package com.example.ui.screens.templates
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,6 +30,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -51,22 +56,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.example.domain.templates.LifeTemplate
-import com.example.domain.templates.TemplateCatalog
-import com.example.domain.templates.TemplateCategory
-import com.example.domain.templates.TemplateImportSummary
 import com.example.domain.essentials.EssentialsCatalog
 import com.example.domain.essentials.SubscriptionTemplate
 import com.example.domain.essentials.TrackerTemplate
-
+import com.example.domain.model.SemanticLabelColorEngine
+import com.example.domain.model.TodoistColorPalette
+import com.example.domain.templates.LifeTemplate
 import com.example.domain.templates.TemplateBundle
+import com.example.domain.templates.TemplateCatalog
+import com.example.domain.templates.TemplateCategory
+import com.example.domain.templates.TemplateImportSummary
+import com.example.domain.templates.TemplateProjectStyleResolver
+import com.example.ui.feedback.ProjectSoundCatalog
+import com.example.ui.feedback.TaskCompletionFeedbackManager
 
 enum class TemplateBrowserTab(val title: String, val emoji: String) {
     INDIVIDUAL("Individual Templates", "📋"),
@@ -84,7 +96,8 @@ fun TemplateBrowserDialog(
     onDismiss: () -> Unit,
     initialTab: TemplateBrowserTab = TemplateBrowserTab.INDIVIDUAL,
     onImportTrackerTemplate: (TrackerTemplate) -> Unit = {},
-    onImportSubscriptionTemplate: (SubscriptionTemplate) -> Unit = {}
+    onImportSubscriptionTemplate: (SubscriptionTemplate) -> Unit = {},
+    onPreviewSound: ((String) -> Unit)? = null
 ) {
     var selectedTab by remember { mutableStateOf(initialTab) }
     var searchQuery by remember { mutableStateOf("") }
@@ -279,7 +292,8 @@ fun TemplateBrowserDialog(
                         LazyColumn(
                             modifier = Modifier
                                 .weight(1f)
-                                .fillMaxWidth(),
+                                .fillMaxWidth()
+                                .testTag("template_individual_list"),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             items(individualTemplates, key = { it.id }) { template ->
@@ -541,7 +555,8 @@ fun TemplateBrowserDialog(
                     previewTemplate = null
                     lastImportSummary = summary
                 }
-            }
+            },
+            onPreviewSound = onPreviewSound
         )
     }
 
@@ -554,12 +569,18 @@ fun TemplateBrowserDialog(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TemplateCard(
     template: LifeTemplate,
     isInstalled: Boolean,
     onPreviewClick: () -> Unit
 ) {
+    val accentColor = remember(template.id) {
+        TemplateProjectStyleResolver.resolveTemplateAccentColor(template)
+    }
+    val accentCompose = accentColor.composeColor
+
     ElevatedCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -579,7 +600,9 @@ fun TemplateCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(accentCompose.copy(alpha = 0.16f))
+                        .border(1.5.dp, accentCompose.copy(alpha = 0.65f), CircleShape)
+                        .testTag("template_accent_badge_${template.id}"),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text = template.iconEmoji, fontSize = 22.sp)
@@ -640,14 +663,34 @@ fun TemplateCard(
                         }
                     }
 
-                    Text(
-                        text = "${template.category.emoji} ${template.category.displayName}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = accentCompose.copy(alpha = 0.13f),
+                        border = BorderStroke(1.dp, accentCompose.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(accentCompose)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "${template.category.emoji} ${template.category.displayName} · ${accentColor.name}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                 }
 
+                Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     shape = RoundedCornerShape(8.dp),
                     color = Color(0xFFFEF3C7)
@@ -671,6 +714,44 @@ fun TemplateCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (template.projects.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    template.projects.take(3).forEach { proj ->
+                        val resolved = TemplateProjectStyleResolver.resolveProjectDef(proj.name, template.projects)
+                        val projColor = TodoistColorPalette.getColorById(resolved.colorId)
+                        val soundOption = ProjectSoundCatalog.resolveOption(resolved.soundEffect)
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = projColor.composeColor.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, projColor.composeColor.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(projColor.composeColor)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${resolved.emoji} ${resolved.name} · ${soundOption.emoji}",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -717,6 +798,9 @@ fun BundleCard(
     val includedTemplates = remember(bundle) {
         bundle.templateIds.mapNotNull { TemplateCatalog.getTemplateById(it) }
     }
+    val bundleAccent = remember(bundle.id) {
+        TemplateProjectStyleResolver.resolveBundleAccentColor(bundle)
+    }
     val totalTasks = remember(includedTemplates) { includedTemplates.sumOf { it.tasks.size } }
     val totalHabits = remember(includedTemplates) { includedTemplates.sumOf { it.habits.size } }
     val totalShortcuts = remember(includedTemplates) { includedTemplates.sumOf { it.shortcuts.size } }
@@ -748,7 +832,8 @@ fun BundleCard(
                     modifier = Modifier
                         .size(44.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(bundleAccent.composeColor.copy(alpha = 0.16f))
+                        .border(1.5.dp, bundleAccent.composeColor.copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(text = bundle.emoji, fontSize = 22.sp)
@@ -814,16 +899,29 @@ fun BundleCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 includedTemplates.forEach { tmpl ->
+                    val tmplColor = TemplateProjectStyleResolver.resolveTemplateAccentColor(tmpl)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                        color = tmplColor.composeColor.copy(alpha = 0.14f),
+                        border = BorderStroke(1.dp, tmplColor.composeColor.copy(alpha = 0.35f))
                     ) {
-                        Text(
-                            text = "${tmpl.iconEmoji} ${tmpl.title}",
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(tmplColor.composeColor)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "${tmpl.iconEmoji} ${tmpl.title}",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -877,13 +975,19 @@ fun DetailChip(text: String) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TemplatePreviewDialog(
     template: LifeTemplate,
     isAlreadyInstalled: Boolean,
     onDismiss: () -> Unit,
-    onConfirmInstall: (Set<Int>, Set<Int>) -> Unit
+    onConfirmInstall: (Set<Int>, Set<Int>) -> Unit,
+    onPreviewSound: ((String) -> Unit)? = null
 ) {
+    val context = LocalContext.current
+    val templateAccent = remember(template.id) {
+        TemplateProjectStyleResolver.resolveTemplateAccentColor(template)
+    }
     var selectedVariantId by remember { mutableStateOf<String?>(null) }
     val activeTasks = remember(template, selectedVariantId) {
         val variant = template.variants.find { it.id == selectedVariantId }
@@ -919,7 +1023,16 @@ fun TemplatePreviewDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(text = template.iconEmoji, fontSize = 28.sp)
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(templateAccent.composeColor.copy(alpha = 0.16f))
+                            .border(1.5.dp, templateAccent.composeColor.copy(alpha = 0.65f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = template.iconEmoji, fontSize = 24.sp)
+                    }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -928,9 +1041,10 @@ fun TemplatePreviewDialog(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${template.category.emoji} ${template.category.displayName}",
+                            text = "${template.category.emoji} ${template.category.displayName} · ${templateAccent.name}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -1012,7 +1126,8 @@ fun TemplatePreviewDialog(
                 LazyColumn(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth(),
+                        .fillMaxWidth()
+                        .testTag("template_preview_list"),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     // Tasks
@@ -1085,12 +1200,48 @@ fun TemplatePreviewDialog(
                                             fontWeight = FontWeight.Medium
                                         )
                                         val taskProjName = taskDef.projectName ?: if (template.projects.size == 1) template.projects.first().name else null
-                                        val labelsText = if (taskDef.labels.isNotEmpty()) " • 🏷️ ${taskDef.labels.joinToString(", ")}" else ""
                                         Text(
-                                            text = "${taskDef.dueTime ?: "Anytime"} • ${taskDef.durationMinutes}m • ${taskDef.recurrenceType.displayName}${if (taskProjName != null) " • 📁 $taskProjName" else ""}$labelsText",
+                                            text = "${taskDef.dueTime ?: "Anytime"} • ${taskDef.durationMinutes}m • ${taskDef.recurrenceType.displayName}${if (taskProjName != null) " • 📁 $taskProjName" else ""}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
+                                        if (taskDef.labels.isNotEmpty()) {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                            FlowRow(
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                taskDef.labels.forEach { labelName ->
+                                                    val labelColor = TodoistColorPalette.getColorById(
+                                                        SemanticLabelColorEngine.resolveColorId(labelName)
+                                                    )
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = labelColor.composeColor.copy(alpha = 0.14f),
+                                                        border = BorderStroke(1.dp, labelColor.composeColor.copy(alpha = 0.4f))
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                        ) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(6.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(labelColor.composeColor)
+                                                            )
+                                                            Spacer(modifier = Modifier.width(4.dp))
+                                                            Text(
+                                                                text = "#${labelName.trim()}",
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.Medium,
+                                                                color = MaterialTheme.colorScheme.onSurface
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1189,11 +1340,90 @@ fun TemplatePreviewDialog(
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             template.projects.forEach { proj ->
-                                Text(
-                                    text = "📁 Project: ${proj.emoji} ${proj.name}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                val resolvedProj = TemplateProjectStyleResolver.resolveProjectDef(proj.name, template.projects)
+                                val projColor = TodoistColorPalette.getColorById(resolvedProj.colorId)
+                                val soundOption = ProjectSoundCatalog.resolveOption(resolvedProj.soundEffect)
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = projColor.composeColor.copy(alpha = 0.10f),
+                                    border = BorderStroke(1.dp, projColor.composeColor.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 3.dp)
+                                        .testTag("template_project_row_${resolvedProj.name}")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(10.dp)
+                                                    .clip(CircleShape)
+                                                    .background(projColor.composeColor)
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column {
+                                                Text(
+                                                    text = "${resolvedProj.emoji} ${resolvedProj.name}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurface
+                                                )
+                                                Text(
+                                                    text = "Color: ${projColor.name} · Sound: ${soundOption.emoji} ${soundOption.displayName}",
+                                                    fontSize = 11.sp,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        if (soundOption.feedbackSoundType != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(8.dp),
+                                                color = MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                                modifier = Modifier
+                                                    .clickable {
+                                                        if (onPreviewSound != null) {
+                                                            onPreviewSound(soundOption.key)
+                                                        } else {
+                                                            TaskCompletionFeedbackManager
+                                                                .getInstance(context)
+                                                                .playProjectSound(soundOption.key)
+                                                        }
+                                                    }
+                                                    .semantics {
+                                                        contentDescription = "Preview sound ${soundOption.displayName} for ${resolvedProj.name}"
+                                                    }
+                                                    .testTag("template_project_sound_preview_${resolvedProj.name}")
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.PlayArrow,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                    Spacer(modifier = Modifier.width(3.dp))
+                                                    Text(
+                                                        text = "Preview",
+                                                        fontSize = 11.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        color = MaterialTheme.colorScheme.primary
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                             if (template.shortcuts.isNotEmpty()) {
                                 Text(

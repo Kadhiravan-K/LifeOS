@@ -52,6 +52,8 @@ import com.example.data.local.entities.ProjectWorkspaceViewEntity
 import com.example.data.local.entities.ProjectCustomStatusEntity
 import com.example.data.local.entities.ProjectCustomPropertyEntity
 import com.example.domain.model.ChallengeState
+import com.example.domain.model.SemanticLabelColorEngine
+import com.example.domain.templates.TemplateProjectStyleResolver
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.example.domain.model.ChallengeStatus
@@ -794,16 +796,17 @@ class LifeRepository(
         if (existing != null) {
             return existing.toDomainModel(0)
         }
+        val resolvedColorId = SemanticLabelColorEngine.resolveColorId(trimmed)
         val newId = labelDao.insertLabel(
             LabelEntity(
                 profileId = effectiveProfileId,
                 name = trimmed,
-                colorId = "blue",
+                colorId = resolvedColorId,
                 createdAt = System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis()
             )
         )
-        return LabelItem(id = newId, profileId = effectiveProfileId, name = trimmed, colorId = "blue")
+        return LabelItem(id = newId, profileId = effectiveProfileId, name = trimmed, colorId = resolvedColorId)
     }
 
     suspend fun updateLabel(label: LabelItem) {
@@ -2198,15 +2201,17 @@ class LifeRepository(
 
             // Ensure all projects declared in template.projects exist
             template.projects.forEach { projDef ->
-                val key = projDef.name.trim().lowercase()
+                val resolvedProj = TemplateProjectStyleResolver.resolveProjectDef(projDef.name, template.projects)
+                val key = resolvedProj.name.trim().lowercase()
                 if (!projectNameToId.containsKey(key)) {
                     val newId = projectDao.insertProject(
                         ProjectEntity(
                             profileId = activeProfileId,
-                            name = projDef.name,
-                            description = projDef.description,
-                            colorId = projDef.colorId,
-                            emoji = projDef.emoji
+                            name = resolvedProj.name,
+                            description = resolvedProj.description,
+                            colorId = resolvedProj.colorId,
+                            emoji = resolvedProj.emoji,
+                            soundEffect = resolvedProj.soundEffect
                         )
                     )
                     projectNameToId[key] = newId
@@ -2219,13 +2224,15 @@ class LifeRepository(
                 taskDef.projectName?.let { pName ->
                     val key = pName.trim().lowercase()
                     if (key.isNotBlank() && !projectNameToId.containsKey(key)) {
+                        val resolvedProj = TemplateProjectStyleResolver.resolveProjectDef(pName, template.projects)
                         val newId = projectDao.insertProject(
                             ProjectEntity(
                                 profileId = activeProfileId,
-                                name = pName.trim(),
-                                description = "",
-                                colorId = "blue",
-                                emoji = "📁"
+                                name = resolvedProj.name,
+                                description = resolvedProj.description,
+                                colorId = resolvedProj.colorId,
+                                emoji = resolvedProj.emoji,
+                                soundEffect = resolvedProj.soundEffect
                             )
                         )
                         projectNameToId[key] = newId
@@ -2246,11 +2253,12 @@ class LifeRepository(
                 taskDef.labels.forEach { labelName ->
                     val key = labelName.trim().lowercase()
                     if (key.isNotBlank() && !labelNameToId.containsKey(key)) {
+                        val resolvedColorId = SemanticLabelColorEngine.resolveColorId(labelName)
                         val newLabelId = labelDao.insertLabel(
                             LabelEntity(
                                 profileId = activeProfileId,
                                 name = labelName.trim(),
-                                colorId = "blue",
+                                colorId = resolvedColorId,
                                 isFavorite = false,
                                 isArchived = false,
                                 orderIndex = existingLabels.size + labelNameToId.size,

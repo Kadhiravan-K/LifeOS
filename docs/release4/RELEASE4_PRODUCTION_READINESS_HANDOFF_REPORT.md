@@ -174,5 +174,28 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,729,435` bytes, SHA-256: `F4AF81D393DE1AEF9C25216DC3FE3F83563A7D6CFB682D3ED5CCDDE27C0A4308`).
 - **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
 
+---
+
+## 8. v4.0.1 Issue 10 — Browse Templates Project Colors, Sound Effects & Semantic Label Colors
+
+**Branch:** `feat/issue-10-template-colors-sounds-semantic-labels`  
+**Verification Status:** **730/730 unit tests passed across 89 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `compileDebugAndroidTestKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 8.1 Template Project Colors & Sound Effects
+- **Root Causes Resolved**:
+  - Replaced invalid color IDs in `StandardProjects` (`"amber"`, `"purple"`, `"indigo"` previously fell back silently to `TodoistColorPalette.BLUE`) with 7 distinct valid palette IDs (`"yellow"`, `"orange"`, `"blue"`, `"grape"`, `"green"`, `"teal"`, `"violet"`) and added quiet `StandardProjects.SLEEP_REST` (`"lavender"`, `soundEffect = "NONE"`).
+  - Extended `TemplateProjectDef`, `LifeTemplate`, and `TemplateBundle` with `soundEffect` and `accentColorId` metadata and added deterministic [`TemplateProjectStyleResolver`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/domain/templates/TemplateProjectStyleResolver.kt).
+  - Updated [`LifeRepository.installTemplate`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/repository/LifeRepository.kt) to persist resolved colors and built-in sounds (including explicit `"NONE"`) for both declared and task-referenced projects while strictly preserving pre-existing user project customizations.
+- **Browse Templates UI**: Updated `TemplateCard`, `BundleCard`, and `TemplatePreviewDialog` in [`TemplateBrowserDialog.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/screens/templates/TemplateBrowserDialog.kt) with distinct accessible accent badges paired with category names/icons, project color swatches + sound indicators, explicit on-tap sound preview buttons (zero automatic playback on open or recomposition), and six-theme Light/Dark contrast.
+
+### 8.2 Semantic Word-Based Label Colors
+- Added deterministic [`SemanticLabelColorEngine`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/domain/model/SemanticLabelColorEngine.kt) mapping normalized, word-boundary-tokenized labels across 8 non-overlapping categories (`red` Urgent/Priority, `olive_green` Finance, `green` Health/Fitness, `blue` Work/Professional, `teal` Learning/Education, `orange` Planning/Administration, `violet` Creative, `berry_red` Personal) plus a disjoint hash-indexed fallback palette (`FALLBACK_COLOR_IDS`), preventing ambiguous substring false positives (e.g., `"start"` matching `"art"`).
+- Wired semantic resolution into `LifeRepository.getOrCreateLabel`, `LifeRepository.installTemplate` (for newly created template labels without overwriting existing labels), and `EditLabelBottomSheet` in [`LabelDialogs.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/screens/labels/LabelDialogs.kt) (dynamically suggesting semantic colors while typing a new label until the user manually picks a custom color).
+
+### 8.3 Regression & Artifacts
+- Added [`TemplateColorsSoundsSemanticLabelsUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/domain/templates/TemplateColorsSoundsSemanticLabelsUnitTest.kt) covering `StandardProjects` palette/sound validity, template & bundle accent variety, all 8 semantic categories, normalization & word-boundary safety, unknown fallbacks, manual override retention, restart persistence, profile isolation, and six-theme Robolectric Compose rendering.
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`29,258,146` bytes, SHA-256: `02836158115A4EAF4700E8A7FCA12E465C8A34B71E7F6979BC858458E05E77B9`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
 
 

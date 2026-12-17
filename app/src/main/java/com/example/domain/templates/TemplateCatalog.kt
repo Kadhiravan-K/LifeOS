@@ -12,13 +12,14 @@ import com.example.domain.model.TaskPriority
  * (Daily Habits, Home, Office, Personal, Health, Learning, Travel) and NEVER bundle names.
  */
 object StandardProjects {
-    val DAILY_HABITS = TemplateProjectDef("Daily Habits", "☀️", "amber", "Daily routines and recurring habits")
-    val HOME = TemplateProjectDef("Home", "🏠", "orange", "Home maintenance, family, and domestic life")
-    val OFFICE = TemplateProjectDef("Office", "💼", "blue", "Work, business, startup, and office execution")
-    val PERSONAL = TemplateProjectDef("Personal", "👤", "purple", "Personal life, goals, relationships, and well-being")
-    val HEALTH = TemplateProjectDef("Health", "🏃", "green", "Fitness, movement, nutrition, and hydration")
-    val LEARNING = TemplateProjectDef("Learning", "📚", "teal", "Studies, reading, skills development, and research")
-    val TRAVEL = TemplateProjectDef("Travel", "✈️", "indigo", "Trips, expeditions, itineraries, and packing")
+    val DAILY_HABITS = TemplateProjectDef("Daily Habits", "☀️", "yellow", "Daily routines and recurring habits", soundEffect = "HABIT")
+    val HOME = TemplateProjectDef("Home", "🏠", "orange", "Home maintenance, family, and domestic life", soundEffect = "POP")
+    val OFFICE = TemplateProjectDef("Office", "💼", "blue", "Work, business, startup, and office execution", soundEffect = "TASK")
+    val PERSONAL = TemplateProjectDef("Personal", "👤", "grape", "Personal life, goals, relationships, and well-being", soundEffect = "HARP")
+    val HEALTH = TemplateProjectDef("Health", "🏃", "green", "Fitness, movement, nutrition, and hydration", soundEffect = "WATER")
+    val LEARNING = TemplateProjectDef("Learning", "📚", "teal", "Studies, reading, skills development, and research", soundEffect = "MILESTONE")
+    val TRAVEL = TemplateProjectDef("Travel", "✈️", "violet", "Trips, expeditions, itineraries, and packing", soundEffect = "SUCCESS")
+    val SLEEP_REST = TemplateProjectDef("Sleep & Rest", "🌙", "lavender", "Quiet evening wind-down and restorative sleep", soundEffect = "NONE")
 
     val ALL_NAMES = setOf("Daily Habits", "Home", "Office", "Personal", "Health", "Learning", "Travel")
     val ALL = listOf(DAILY_HABITS, HOME, OFFICE, PERSONAL, HEALTH, LEARNING, TRAVEL)
@@ -222,7 +223,7 @@ object TemplateCatalog {
             ),
             projects = listOf(
                 StandardProjects.DAILY_HABITS,
-                StandardProjects.HEALTH
+                StandardProjects.SLEEP_REST
             ),
             tags = listOf("sleep", "recovery", "evening")
         ),
