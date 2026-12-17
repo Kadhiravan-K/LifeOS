@@ -1,8 +1,10 @@
 package com.example.domain.intelligence
 
 import com.example.domain.model.HabitItem
+import com.example.domain.model.RecurrenceType
 import com.example.domain.model.TaskItem
 import com.example.domain.model.TaskPriority
+import com.example.domain.recurrence.RecurrenceEngine
 import java.time.LocalDate
 
 enum class OverloadRiskLevel {
@@ -60,24 +62,32 @@ object IntelligentPlanningEngine {
             LocalDate.now()
         }
 
-        val totalScheduled = tasks.size
-        val completedCount = tasks.count { it.isOneTimeCompleted }
-        val pendingTasks = tasks.filter { !it.isOneTimeCompleted }
+        val activeTasks = tasks.filter { !it.isArchived }
+        val totalScheduled = activeTasks.size
+        fun isTaskDone(task: TaskItem): Boolean =
+            RecurrenceEngine.isCompletedOnDate(task, todayIso) ||
+                task.isCompletedForDate ||
+                (task.recurrenceType == RecurrenceType.NONE && task.isOneTimeCompleted)
+
+        val completedCount = activeTasks.count(::isTaskDone)
+        val pendingTasks = activeTasks.filter { !isTaskDone(it) }
         val pendingCount = pendingTasks.size
-        val highPriorityCount = pendingTasks.count { it.priority == TaskPriority.HIGH }
+        val highPriorityCount = pendingTasks.count {
+            it.priority == TaskPriority.URGENT || it.priority == TaskPriority.HIGH
+        }
 
         val overdueTasks = pendingTasks.filter { task ->
-            task.dueDateIso?.let { dateStr ->
+            task.recurrenceType == RecurrenceType.NONE &&
+                task.dueDateIso.isNotBlank() &&
                 try {
-                    LocalDate.parse(dateStr).isBefore(today)
+                    LocalDate.parse(task.dueDateIso).isBefore(today)
                 } catch (_: Exception) {
                     false
                 }
-            } ?: false
         }
         val overdueCount = overdueTasks.size
 
-        val habitsPendingCount = habits.count { !it.isCompletedToday }
+        val habitsPendingCount = habits.count { !(it.isCompletedToday || todayIso in it.completedDates) }
 
         // Compute overload risk score (0-100)
         var score = 0

@@ -13,6 +13,10 @@ import com.example.R
 import com.example.data.local.AppDatabase
 import com.example.data.preferences.UserPreferences
 import com.example.data.repository.JsonMappers
+import com.example.domain.model.RecurrenceType
+import com.example.domain.model.TaskItem
+import com.example.domain.model.TaskPriority
+import com.example.domain.recurrence.RecurrenceEngine
 import com.example.notifications.runAsync
 import com.example.utils.DateUtils
 import kotlinx.coroutines.flow.first
@@ -53,16 +57,42 @@ class ProductivityAnalysisWidgetProvider : AppWidgetProvider() {
                         context, widgetId, defaultProfileId
                     )
                     val tasks = database.taskDao().getTasksForProfileList(profileId)
-                        .filter { !it.isArchived && it.dueDateIso == today }
+                        .filter { !it.isArchived }
+                        .map { entity ->
+                            TaskItem(
+                                id = entity.id,
+                                profileId = entity.profileId,
+                                title = entity.title,
+                                category = entity.category,
+                                priority = TaskPriority.fromString(entity.priority),
+                                dueDateIso = entity.dueDateIso,
+                                recurrenceType = RecurrenceType.fromString(entity.recurrenceType),
+                                recurrenceInterval = entity.recurrenceInterval,
+                                recurrenceUnit = entity.recurrenceUnit,
+                                recurrenceDaysOfWeek = if (entity.recurrenceDaysOfWeek.isBlank()) emptyList() else entity.recurrenceDaysOfWeek.split(","),
+                                recurrenceEndCondition = entity.recurrenceEndCondition,
+                                recurrenceEndDateIso = entity.recurrenceEndDateIso,
+                                recurrenceCount = entity.recurrenceCount,
+                                recurrenceWindowStartDay = entity.recurrenceWindowStartDay,
+                                recurrenceWindowEndDay = entity.recurrenceWindowEndDay,
+                                completedDates = JsonMappers.parseStringList(entity.completedDatesJson).toSet(),
+                                isOneTimeCompleted = entity.isOneTimeCompleted,
+                                isArchived = entity.isArchived,
+                                isPaused = entity.isPaused,
+                                skippedDates = JsonMappers.parseStringList(entity.skippedDatesJson).toSet(),
+                                rescheduledDates = JsonMappers.parseStringMap(entity.rescheduledDatesJson)
+                            )
+                        }
+                        .filter { RecurrenceEngine.isTaskScheduledOnDate(it, today) }
                     val habits = database.habitDao().getHabitsForProfileList(profileId)
                     val tasksDone = tasks.count {
-                        it.isOneTimeCompleted ||
-                            JsonMappers.parseStringList(it.completedDatesJson).contains(today)
+                        RecurrenceEngine.isCompletedOnDate(it, today) ||
+                            (it.recurrenceType == RecurrenceType.NONE && it.isOneTimeCompleted)
                     }
                     val habitsDone = habits.count {
                         JsonMappers.parseStringList(it.completedDatesJson).contains(today)
                     }
-                    val waterAmount = database.waterLogDao().getWaterLog(today)?.amountMl ?: 0
+                    val waterAmount = database.waterLogDao().getWaterLogForProfile(profileId, today)?.amountMl ?: 0
                     val taskPercent = percent(tasksDone, tasks.size)
                     val habitPercent = percent(habitsDone, habits.size)
                     val waterPercent = ((waterAmount * 100) / waterGoal).coerceIn(0, 100)

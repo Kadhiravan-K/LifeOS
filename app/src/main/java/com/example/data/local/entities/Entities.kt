@@ -87,13 +87,17 @@ data class ChallengeEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
-@Entity(tableName = "water_logs")
+@Entity(
+    tableName = "water_logs",
+    primaryKeys = ["profileId", "dateIso"],
+    indices = [Index("profileId")]
+)
 data class WaterLogEntity(
-    @PrimaryKey
     val dateIso: String,
     val amountMl: Int = 0,
     val goalMl: Int = 2000,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val profileId: Long = 1L
 )
 
 @Entity(

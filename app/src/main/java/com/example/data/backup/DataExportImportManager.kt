@@ -280,6 +280,7 @@ object DataExportImportManager {
         val waterArr = JSONArray()
         waterLogs.forEach { w ->
             waterArr.put(JSONObject().apply {
+                put("profileId", w.profileId)
                 put("dateIso", w.dateIso)
                 put("amountMl", w.amountMl)
                 put("goalMl", w.goalMl)
@@ -1298,7 +1299,8 @@ object DataExportImportManager {
                             dateIso = obj.getString("dateIso"),
                             amountMl = obj.optInt("amountMl", 0),
                             goalMl = obj.optInt("goalMl", 2000),
-                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
+                            profileId = obj.optLong("profileId", 1L)
                         ))
                     }
                     database.waterLogDao().insertWaterLogs(list)

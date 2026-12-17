@@ -1331,6 +1331,33 @@ val MIGRATION_20_21 = object : Migration(20, 21) {
     }
 }
 
+/**
+ * Migration 21 -> 22:
+ * Partition `water_logs` by `profileId` with composite primary key (`profileId`, `dateIso`)
+ * so each profile maintains isolated hydration logs without overwriting or inheriting another profile's data.
+ */
+val MIGRATION_21_22 = object : Migration(21, 22) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `water_logs_new` (
+                `dateIso` TEXT NOT NULL,
+                `amountMl` INTEGER NOT NULL,
+                `goalMl` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                PRIMARY KEY(`profileId`, `dateIso`)
+            )
+        """.trimIndent())
+        db.execSQL("""
+            INSERT OR REPLACE INTO `water_logs_new` (`dateIso`, `amountMl`, `goalMl`, `updatedAt`, `profileId`)
+            SELECT `dateIso`, `amountMl`, `goalMl`, `updatedAt`, 1 FROM `water_logs`
+        """.trimIndent())
+        db.execSQL("DROP TABLE `water_logs`")
+        db.execSQL("ALTER TABLE `water_logs_new` RENAME TO `water_logs`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_water_logs_profileId` ON `water_logs` (`profileId`)")
+    }
+}
+
 @Database(
     entities = [
         ProfileEntity::class,
@@ -1379,7 +1406,7 @@ val MIGRATION_20_21 = object : Migration(20, 21) {
         com.example.data.local.entities.ShiftAssignmentEntity::class,
         com.example.data.local.entities.GiveGetTransactionEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1454,7 +1481,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_17_18,
                         MIGRATION_18_19,
                         MIGRATION_19_20,
-                        MIGRATION_20_21
+                        MIGRATION_20_21,
+                        MIGRATION_21_22
                     )
                     .build()
                 INSTANCE = instance

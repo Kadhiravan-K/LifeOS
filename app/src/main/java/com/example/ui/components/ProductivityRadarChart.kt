@@ -117,7 +117,7 @@ fun ProductivityRadarChart(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "${data.overallScorePercent}%",
+                            text = if (data.hasSufficientData) "${data.overallScorePercent}%" else "—",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -336,10 +336,10 @@ fun ProductivityRadarChart(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
-                            text = "${data.overallScorePercent}%",
+                            text = if (data.hasSufficientData) "${data.overallScorePercent}%" else "—",
                             fontSize = 11.sp,
                             fontWeight = FontWeight.ExtraBold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = if (data.hasSufficientData) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -407,13 +407,13 @@ fun ProductivityRadarChart(
                                 }
 
                                 Text(
-                                    text = "${dim.scorePercent}%",
+                                    text = if (dim.hasData) "${dim.scorePercent}%" else "—",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = if (dim.scorePercent >= 80) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
+                                    color = when {
+                                        !dim.hasData -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        dim.scorePercent >= 80 -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurface
                                     }
                                 )
                             }

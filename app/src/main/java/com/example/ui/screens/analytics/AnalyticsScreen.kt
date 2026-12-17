@@ -49,11 +49,14 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.analytics.ProductivityRadarData
 import com.example.domain.analytics.ProductivityRadarEngine
+import com.example.domain.model.RecurrenceType
 import com.example.domain.model.TaskPriority
+import com.example.domain.recurrence.RecurrenceEngine
 import com.example.ui.components.CalendarHeatmapView
 import com.example.ui.components.ProductivityHeatmap
 import com.example.ui.components.ProductivityRadarChart
 import com.example.ui.viewmodel.LifeViewModel
+import com.example.utils.DateUtils
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -97,6 +100,7 @@ fun AnalyticsScreen(
     val habitsState by viewModel.habitsUiState.collectAsStateWithLifecycle()
     val dashboardState by viewModel.dashboardUiState.collectAsStateWithLifecycle()
     val profile by viewModel.gamificationProfile.collectAsStateWithLifecycle()
+    val allPlans by viewModel.allPlansFlow.collectAsStateWithLifecycle()
     val productivityRadarData by viewModel.productivityRadarData.collectAsStateWithLifecycle()
     val heatmapShowDates by viewModel.heatmapShowDatesAnalytics.collectAsStateWithLifecycle()
 
@@ -113,17 +117,19 @@ fun AnalyticsScreen(
     var showCategoryMenu by remember { mutableStateOf(false) }
 
     val allTasks = tasksState.allTasks
+    val activeTasks = remember(allTasks) { allTasks.filter { !it.isArchived } }
+    val todayIso = dashboardState.todayDateIso.ifBlank { DateUtils.todayString() }
     val isAnyRadarFilterActive = radarPriorityFilter != null || radarProjectFilter != null || radarLabelFilter != null || radarCategoryFilter != null
 
     val effectiveRadarData: ProductivityRadarData? = remember(
-        allTasks, habitsState.habits, dashboardState.waterCurrentMl, dashboardState.waterGoalMl,
-        productivityRadarData,
+        activeTasks, habitsState.habits, dashboardState.waterCurrentMl, dashboardState.waterGoalMl,
+        allPlans, productivityRadarData, todayIso,
         radarPriorityFilter, radarProjectFilter, radarLabelFilter, radarCategoryFilter
     ) {
         if (!isAnyRadarFilterActive) {
             productivityRadarData
         } else {
-            var filtered = allTasks
+            var filtered = activeTasks
             radarPriorityFilter?.let { p ->
                 filtered = filtered.filter { it.priority == p }
             }
@@ -140,22 +146,34 @@ fun AnalyticsScreen(
             if (filtered.isEmpty()) {
                 null
             } else {
+                val filteredPlans = if (radarProjectFilter != null) {
+                    allPlans.filter { it.projectId == radarProjectFilter }
+                } else {
+                    allPlans
+                }
                 ProductivityRadarEngine.calculate(
                     tasks = filtered,
                     habits = habitsState.habits,
                     waterCurrentMl = dashboardState.waterCurrentMl,
                     waterGoalMl = dashboardState.waterGoalMl,
-                    plans = emptyList(),
+                    plans = filteredPlans,
                     currentStreak = habitsState.habits.maxOfOrNull { it.currentStreak } ?: 0,
-                    period = productivityRadarData.period
+                    period = productivityRadarData.period,
+                    todayIso = todayIso
                 )
             }
         }
     }
-    val completedTasksCount = remember(allTasks) { allTasks.count { it.isCompletedForDate || it.isOneTimeCompleted } }
-    val totalTasksCount = allTasks.size
+    val completedTasksCount = remember(activeTasks, todayIso) {
+        activeTasks.count {
+            RecurrenceEngine.isCompletedOnDate(it, todayIso) ||
+                it.isCompletedForDate ||
+                (it.recurrenceType == RecurrenceType.NONE && it.isOneTimeCompleted)
+        }
+    }
+    val totalTasksCount = activeTasks.size
 
-    val activeSlices: List<AnalysisSlice> = remember(allTasks, selectedDimension, tasksState.projects, tasksState.labels) {
+    val activeSlices: List<AnalysisSlice> = remember(activeTasks, selectedDimension, tasksState.projects, tasksState.labels) {
         val palette = listOf(
             Color(0xFF3B82F6), // Blue
             Color(0xFF10B981), // Emerald
@@ -171,16 +189,16 @@ fun AnalyticsScreen(
         when (selectedDimension) {
             AnalysisDimension.PRIORITY -> {
                 listOf(
-                    AnalysisSlice("P1 - Urgent", allTasks.count { it.priority == TaskPriority.P1 }, Color(0xFFEF4444)),
-                    AnalysisSlice("P2 - High", allTasks.count { it.priority == TaskPriority.P2 }, Color(0xFFF59E0B)),
-                    AnalysisSlice("P3 - Medium", allTasks.count { it.priority == TaskPriority.P3 }, Color(0xFF3B82F6)),
-                    AnalysisSlice("P4 - Low", allTasks.count { it.priority == TaskPriority.P4 }, Color(0xFF6B7280))
+                    AnalysisSlice("P1 - Urgent", activeTasks.count { it.priority == TaskPriority.P1 }, Color(0xFFEF4444)),
+                    AnalysisSlice("P2 - High", activeTasks.count { it.priority == TaskPriority.P2 }, Color(0xFFF59E0B)),
+                    AnalysisSlice("P3 - Medium", activeTasks.count { it.priority == TaskPriority.P3 }, Color(0xFF3B82F6)),
+                    AnalysisSlice("P4 - Low", activeTasks.count { it.priority == TaskPriority.P4 }, Color(0xFF6B7280))
                 ).filter { it.count > 0 }
             }
             AnalysisDimension.PROJECT -> {
-                if (allTasks.isEmpty()) emptyList()
+                if (activeTasks.isEmpty()) emptyList()
                 else {
-                    val grouped = allTasks.groupBy { task ->
+                    val grouped = activeTasks.groupBy { task ->
                         task.projectName?.ifBlank { null }
                             ?: tasksState.projects.find { it.id == task.projectId }?.name
                             ?: "General Inbox"
@@ -191,11 +209,11 @@ fun AnalyticsScreen(
                 }
             }
             AnalysisDimension.LABEL -> {
-                if (allTasks.isEmpty()) emptyList()
+                if (activeTasks.isEmpty()) emptyList()
                 else {
                     val labelCounts = mutableMapOf<String, Int>()
                     var noLabelCount = 0
-                    allTasks.forEach { task ->
+                    activeTasks.forEach { task ->
                         if (task.labels.isEmpty()) {
                             noLabelCount++
                         } else {
@@ -214,9 +232,9 @@ fun AnalyticsScreen(
                 }
             }
             AnalysisDimension.CATEGORY -> {
-                if (allTasks.isEmpty()) emptyList()
+                if (activeTasks.isEmpty()) emptyList()
                 else {
-                    val grouped = allTasks.groupBy { it.category.ifBlank { "Routine" } }
+                    val grouped = activeTasks.groupBy { it.category.ifBlank { "Routine" } }
                     grouped.entries.mapIndexed { idx, entry ->
                         AnalysisSlice(entry.key, entry.value.size, palette[idx % palette.size])
                     }
@@ -268,13 +286,13 @@ fun AnalyticsScreen(
             ) {
                 StatCard(
                     title = "Tasks Done",
-                    value = "$completedTasksCount / $totalTasksCount",
+                    value = if (totalTasksCount == 0) "No tasks" else "$completedTasksCount / $totalTasksCount",
                     icon = "✅",
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
                     title = "Habits Streak",
-                    value = "${habitsState.habits.maxOfOrNull { it.currentStreak } ?: 0} days",
+                    value = if (habitsState.habits.isEmpty()) "No habits" else "${habitsState.habits.maxOfOrNull { it.currentStreak } ?: 0} days",
                     icon = "🔥",
                     modifier = Modifier.weight(1f)
                 )

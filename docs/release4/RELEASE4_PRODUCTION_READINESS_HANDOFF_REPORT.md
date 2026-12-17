@@ -131,3 +131,26 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Physical Device Status**: **NOT TESTED** (Host USB device `1596218277000I7` was disconnected / unauthorized via ADB; results not fabricated).
 - **Generated APK**: `app/build/outputs/apk/debug/app-debug.apk` (29,213,758 bytes, SHA-256: `7460AA6F1E46F596A14C0E1A33CC346740EDB45E207F89D9E4A0BA459848528A`).
 
+---
+
+## 6. v4.0.1 Issue 08 — Remove Mock Data & Enforce Real-Data-Only Analytics
+
+**Branch:** `feat/issue-08-real-data-only-analytics`  
+**Verification Status:** **714/714 unit tests passed across 87 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `compileDebugAndroidTestKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 6.1 Root Causes Eliminated
+- **Startup & Widget Seeding**: Removed `seedDefaultProjectsAndLabels()` auto-seeding call from `LifeViewModel.init {}` (and converted the repository helper to a non-seeding no-op) and removed dead `seedDefaultHoneycombShortcuts()` fallback invocation from `QuickRemindersWidgetProvider`. Scoped `resetHoneycombShortcutsToDefault()` and `applyHoneycombTemplate()` to `getActiveProfileId()`, with `applyHoneycombTemplate()` returning without generating sample shortcuts on empty profiles.
+- **Cross-Profile Leaks & Default Coins**:
+  - Partitioned `water_logs` by `profileId` via `AppDatabase` v22 (`MIGRATION_21_22`, schema `22.json`) and updated `DataExportImportManager`, `LifeRepository`, and all widget providers to read/write profile-scoped hydration records.
+  - Scoped `gamificationProfileFlow`, `habitStreaksFlow`, `taskStreaksFlow`, `toggleHabitCompletion`, `evaluateAchievements`, `redeemReward`, and `redeemTemporaryPremium` to the active profile, and removed hardcoded 50 starter coins so new profiles begin with `0 XP`, `0 Coins`, Level `1`, and Rank `E`.
+- **Real-Data Calculation & Empty-State Clarity**:
+  - Updated `ProductivityRadarEngine.calculate()` to exclude archived tasks, use `RecurrenceEngine.isTaskScheduledOnDate()` / `isCompletedOnDate()`, drop future-task/all-task fallback pollution on empty periods, evaluate milestone-free plans via plan status/progress fraction, and score yearly habits from logged completions vs active days.
+  - Updated `IntelligentPlanningEngine.analyzeWorkload()` to exclude archived tasks, recognize recurring `completedDates`, and include `URGENT` (`P1`) priority tasks.
+  - Updated `LifeViewModel.dashboardBaseState` so unstarted 75-Day Challenge rules (`challenge.logs.isEmpty()`) do not dilute daily completion percentages, and added `hasTodayProgressItems` / `RadarDimensionScore.hasData` so `ProductivityRadarChart`, `DashboardScreen`, `AnalyticsScreen`, `PlanningScreen`, and `ProductivityRadarWidgetProvider` display `—` / empty-state labels rather than misleading `0%` values when no records exist.
+
+### 6.2 Regression Coverage & Artifacts
+- Added `RealDataAnalyticsAndIsolationUnitTest` (`app/src/test/java/com/example/domain/analytics/RealDataAnalyticsAndIsolationUnitTest.kt`) covering empty profile initialization, zero-record analytics across all periods, zero-denominator safety, recurring/archived/future task boundaries, multi-profile isolation across streaks/water/gamification/shortcuts, Room `MIGRATION_21_22`, and full backup/restore score recalculation parity.
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,726,464` bytes, SHA-256: `6390537BCABC02D7769ED08D8BBFF5236D53A117D0F0AA15BFCFB07B4FA78D2E`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
+

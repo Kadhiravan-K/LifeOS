@@ -261,10 +261,10 @@ fun DashboardScreen(
                         modifier = Modifier.fillMaxSize()
                     )
                     Text(
-                        text = "${(animatedProgress * 100).toInt()}%",
+                        text = if (uiState.hasTodayProgressItems) "${(animatedProgress * 100).toInt()}%" else "—",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = if (uiState.hasTodayProgressItems) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -1086,7 +1086,7 @@ fun DashboardScreen(
                                 )
                             }
                             Text(
-                                text = "🪙 ${gamificationProfile.currentCoins} Coins Available • ${gamificationProfile.currentXp % 100}/100 XP to next level",
+                                text = "🪙 ${gamificationProfile.currentCoins} Coins Available • ${gamificationProfile.xpProgressInLevel}/${gamificationProfile.xpForCurrentLevel} XP to next level",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1101,9 +1101,8 @@ fun DashboardScreen(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                val xpInCurrentLevel = (gamificationProfile.currentXp % 100).toFloat() / 100f
                 LinearProgressIndicator(
-                    progress = { xpInCurrentLevel },
+                    progress = { gamificationProfile.levelProgressFraction },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(6.dp)

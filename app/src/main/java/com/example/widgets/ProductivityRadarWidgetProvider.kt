@@ -15,14 +15,19 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.local.AppDatabase
 import com.example.data.preferences.UserPreferences
+import com.example.data.repository.JsonMappers
 import com.example.domain.analytics.ProductivityRadarData
 import com.example.domain.analytics.ProductivityRadarEngine
+import com.example.domain.gamification.GamificationEngine
 import com.example.domain.model.HabitItem
 import com.example.domain.model.PlanItem
 import com.example.domain.model.PlanLevel
 import com.example.domain.model.PlanMilestone
+import com.example.domain.model.PlanStatus
+import com.example.domain.model.RecurrenceType
 import com.example.domain.model.TaskItem
 import com.example.domain.model.TaskPriority
+import com.example.domain.recurrence.RecurrenceEngine
 import com.example.notifications.runAsync
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -215,12 +220,14 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                     // Fetch raw entity data for targeted profile
                     val taskEntities = db.taskDao().getTasksForProfileList(targetProfileId)
                     val habitEntities = db.habitDao().getHabitsForProfileList(targetProfileId)
-                    val waterLog = db.waterLogDao().getWaterLog(todayIso)
+                    val waterLog = db.waterLogDao().getWaterLogForProfile(targetProfileId, todayIso)
                     val waterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
                     val planEntities = db.planDao().getPlansForProfileList(targetProfileId)
 
-                    // Convert to domain items
+                    // Convert to domain items with full recurrence & completion history
                     val taskItems = taskEntities.map { entity ->
+                        val completedDates = JsonMappers.parseStringList(entity.completedDatesJson).toSet()
+                        val recurrenceType = RecurrenceType.fromString(entity.recurrenceType)
                         TaskItem(
                             id = entity.id,
                             profileId = entity.profileId,
@@ -229,24 +236,39 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                             category = entity.category,
                             priority = TaskPriority.fromString(entity.priority),
                             dueDateIso = entity.dueDateIso,
+                            recurrenceType = recurrenceType,
+                            recurrenceInterval = entity.recurrenceInterval,
+                            recurrenceUnit = entity.recurrenceUnit,
+                            recurrenceDaysOfWeek = if (entity.recurrenceDaysOfWeek.isBlank()) emptyList() else entity.recurrenceDaysOfWeek.split(","),
+                            recurrenceEndCondition = entity.recurrenceEndCondition,
+                            recurrenceEndDateIso = entity.recurrenceEndDateIso,
+                            recurrenceCount = entity.recurrenceCount,
+                            recurrenceWindowStartDay = entity.recurrenceWindowStartDay,
+                            recurrenceWindowEndDay = entity.recurrenceWindowEndDay,
+                            completedDates = completedDates,
                             isOneTimeCompleted = entity.isOneTimeCompleted,
-                            isArchived = entity.isArchived
+                            isCompletedForDate = completedDates.contains(todayIso) || (recurrenceType == RecurrenceType.NONE && entity.isOneTimeCompleted),
+                            isArchived = entity.isArchived,
+                            isPaused = entity.isPaused,
+                            skippedDates = JsonMappers.parseStringList(entity.skippedDatesJson).toSet(),
+                            rescheduledDates = JsonMappers.parseStringMap(entity.rescheduledDatesJson)
                         )
                     }
 
                     val habitItems = habitEntities.map { entity ->
-                        val isDoneToday = try {
-                            entity.completedDatesJson.contains(todayIso)
-                        } catch (_: Exception) {
-                            false
-                        }
+                        val completedDates = JsonMappers.parseStringList(entity.completedDatesJson).toSet()
+                        val streaks = GamificationEngine.calculateStreaks(completedDates, todayIso)
                         HabitItem(
                             id = entity.id,
                             profileId = entity.profileId,
                             title = entity.title,
                             emoji = entity.emoji,
                             description = entity.description,
-                            isCompletedToday = isDoneToday
+                            completedDates = completedDates,
+                            isCompletedToday = completedDates.contains(todayIso),
+                            currentStreak = streaks.currentStreak,
+                            longestStreak = streaks.longestStreak,
+                            createdAt = entity.createdAt
                         )
                     }
 
@@ -268,6 +290,9 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                             level = PlanLevel.fromString(entity.level),
                             startDateIso = entity.startDateIso,
                             targetDateIso = entity.targetDateIso,
+                            status = PlanStatus.fromString(entity.status),
+                            manualProgress = entity.manualProgress,
+                            isAutoProgress = entity.isAutoProgress,
                             milestones = milestones
                         )
                     }
@@ -293,17 +318,24 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                             views.setViewVisibility(R.id.widget_radar_chart_image, View.VISIBLE)
                             views.setImageViewBitmap(R.id.widget_radar_chart_image, radarBitmap)
                             views.setTextViewText(R.id.widget_radar_header_title, "⚡ LifeOS • Radar")
-                            views.setTextViewText(R.id.widget_radar_score, "${radarData.overallScorePercent}%")
+                            views.setTextViewText(
+                                R.id.widget_radar_score,
+                                if (radarData.hasSufficientData) "${radarData.overallScorePercent}%" else "—"
+                            )
                             views.setTextViewText(R.id.widget_radar_tier, "${radarData.ratingTier} ${radarData.ratingTierEmoji}")
-                            val summaryStr = radarData.dimensions.joinToString(" • ") {
-                                "${it.dimension.emoji} ${it.scorePercent}%"
+                            val summaryStr = if (!radarData.hasSufficientData) {
+                                "Add tasks, habits, or water logs to calculate scores"
+                            } else {
+                                radarData.dimensions.joinToString(" • ") {
+                                    "${it.dimension.emoji} ${if (it.hasData) "${it.scorePercent}%" else "—"}"
+                                }
                             }
                             views.setTextViewText(R.id.widget_radar_summary, summaryStr)
                         }
 
                         WidgetProfileManager.WidgetContentMode.TODAY_TASKS -> {
-                            val todayTasks = taskItems.filter { !it.isArchived && it.dueDateIso == todayIso }
-                            val completedToday = todayTasks.count { it.isOneTimeCompleted }
+                            val todayTasks = taskItems.filter { !it.isArchived && RecurrenceEngine.isTaskScheduledOnDate(it, todayIso) }
+                            val completedToday = todayTasks.count { RecurrenceEngine.isCompletedOnDate(it, todayIso) || it.isCompletedForDate }
                             val totalToday = todayTasks.size
                             val radarBitmap = generateRadarBitmap(radarData, size = 420)
                             views.setViewVisibility(R.id.widget_radar_chart_image, View.VISIBLE)
@@ -343,17 +375,24 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
 
                         WidgetProfileManager.WidgetContentMode.COMPLETION_SUMMARY -> {
                             val activeTasks = taskItems.filter { !it.isArchived }
-                            val completedTasks = activeTasks.count { it.isOneTimeCompleted }
+                            val completedTasks = activeTasks.count {
+                                RecurrenceEngine.isCompletedOnDate(it, todayIso) ||
+                                    it.isCompletedForDate ||
+                                    (it.recurrenceType == RecurrenceType.NONE && it.isOneTimeCompleted)
+                            }
                             val totalTasks = activeTasks.size
-                            val pct = if (totalTasks > 0) ((completedTasks.toFloat() / totalTasks) * 100).toInt() else 0
+                            val pctText = if (totalTasks > 0) "${((completedTasks.toFloat() / totalTasks) * 100).toInt()}%" else "—"
                             val radarBitmap = generateRadarBitmap(radarData, size = 420)
                             views.setViewVisibility(R.id.widget_radar_chart_image, View.VISIBLE)
                             views.setImageViewBitmap(R.id.widget_radar_chart_image, radarBitmap)
                             views.setTextViewText(R.id.widget_radar_header_title, "📊 LifeOS • Summary")
-                            views.setTextViewText(R.id.widget_radar_score, "$pct%")
-                            views.setTextViewText(R.id.widget_radar_tier, "$completedTasks of $totalTasks done")
+                            views.setTextViewText(R.id.widget_radar_score, pctText)
+                            views.setTextViewText(R.id.widget_radar_tier, if (totalTasks > 0) "$completedTasks of $totalTasks done" else "No tasks recorded")
                             val habitsDone = habitItems.count { it.isCompletedToday }
-                            views.setTextViewText(R.id.widget_radar_summary, "$habitsDone / ${habitItems.size} habits checked today")
+                            views.setTextViewText(
+                                R.id.widget_radar_summary,
+                                if (habitItems.isEmpty()) "No habits configured yet" else "$habitsDone / ${habitItems.size} habits checked today"
+                            )
                         }
 
                         WidgetProfileManager.WidgetContentMode.CONSISTENCY -> {

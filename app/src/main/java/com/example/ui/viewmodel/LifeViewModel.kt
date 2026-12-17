@@ -162,6 +162,7 @@ data class DashboardUiState(
     val challengeCompletedRuleIds: Set<String> = emptySet(),
     val hasInstalledDefaults: Boolean = false,
     val hasCompletedOnboarding: Boolean = false,
+    val hasTodayProgressItems: Boolean = false,
     val honeycombShortcuts: List<HoneycombShortcut> = emptyList(),
     val isHoneycombEditMode: Boolean = false
 )
@@ -1344,7 +1345,8 @@ class LifeViewModel(
 
         val challengeTodayLog = challenge.logs[todayIso]
         val challengeCompletedRules = challengeTodayLog?.completedRuleIds?.size ?: 0
-        val challengeTotalRules = challenge.rules.size.coerceAtLeast(1)
+        val hasActiveChallengeProgress = challenge.logs.isNotEmpty()
+        val challengeTotalRules = if (hasActiveChallengeProgress) challenge.rules.size.coerceAtLeast(1) else 0
 
         val totalItems = tasksToday.size + totalHabits + challengeTotalRules
         val completedItems = completedTasksToday + completedHabitsToday + challengeCompletedRules
@@ -1431,7 +1433,8 @@ class LifeViewModel(
             challengeRules = challenge.rules,
             challengeCompletedRuleIds = challengeTodayLog?.completedRuleIds ?: emptySet(),
             hasInstalledDefaults = prefs.hasInstalledDefaults,
-            hasCompletedOnboarding = prefs.hasCompletedOnboarding
+            hasCompletedOnboarding = prefs.hasCompletedOnboarding,
+            hasTodayProgressItems = totalItems > 0
         )
     }.stateIn(
         scope = viewModelScope,
@@ -4241,7 +4244,6 @@ class LifeViewModel(
                 preferences.recordProfileOnboardingCompleted(com.example.data.local.entities.ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID)
             }
             repository.seedDefaultHoneycombShortcuts()
-            repository.seedDefaultProjectsAndLabels()
             repository.seedDefaultGamification()
             repository.cleanupExpiredTrash()
         }

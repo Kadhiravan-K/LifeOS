@@ -110,9 +110,12 @@ class TaskRepository(
     /**
      * Reactive task streaks stream based on completion dates.
      */
-    val taskStreaksFlow: Flow<StreakResult> = taskDao.getAllTasks().map { tasks ->
-        val allDates = tasks.flatMap { JsonMappers.parseStringList(it.completedDatesJson) }.toSet()
-        GamificationEngine.calculateStreaks(allDates, DateUtils.todayString())
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val taskStreaksFlow: Flow<StreakResult> = activeProfileIdFlow.flatMapLatest { profileId ->
+        taskDao.getTasksForProfile(profileId).map { tasks ->
+            val allDates = tasks.flatMap { JsonMappers.parseStringList(it.completedDatesJson) }.toSet()
+            GamificationEngine.calculateStreaks(allDates, DateUtils.todayString())
+        }
     }
 
     fun getTasksForProfileFlow(profileId: Long): Flow<List<TaskEntity>> = taskDao.getTasksForProfile(profileId)

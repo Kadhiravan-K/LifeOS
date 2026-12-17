@@ -135,11 +135,23 @@ interface GamificationDao {
     @Query("SELECT * FROM gamification_profile WHERE id = 1 LIMIT 1")
     fun getProfileFlow(): Flow<GamificationProfileEntity?>
 
+    @Query("SELECT * FROM gamification_profile WHERE id = :profileId LIMIT 1")
+    fun getProfileFlow(profileId: Long): Flow<GamificationProfileEntity?>
+
     @Query("SELECT * FROM gamification_profile WHERE id = 1 LIMIT 1")
     suspend fun getProfile(): GamificationProfileEntity?
 
+    @Query("SELECT * FROM gamification_profile WHERE id = :profileId LIMIT 1")
+    suspend fun getProfile(profileId: Long): GamificationProfileEntity?
+
+    @Query("SELECT * FROM gamification_profile")
+    suspend fun getAllProfilesList(): List<GamificationProfileEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateProfile(profile: GamificationProfileEntity)
+
+    @Query("DELETE FROM gamification_profile WHERE id = :profileId")
+    suspend fun deleteProfileForId(profileId: Long)
 
     @Query("DELETE FROM gamification_profile")
     suspend fun clearGamificationProfile()

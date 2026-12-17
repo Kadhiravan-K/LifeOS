@@ -2,9 +2,15 @@ package com.example.domain.analytics
 
 import com.example.domain.model.HabitItem
 import com.example.domain.model.PlanItem
+import com.example.domain.model.PlanStatus
+import com.example.domain.model.RecurrenceType
 import com.example.domain.model.TaskItem
+import com.example.domain.recurrence.RecurrenceEngine
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
 /**
@@ -46,22 +52,53 @@ object ProductivityRadarEngine {
         }
         val periodStartDateIso = periodStartDate.format(DateTimeFormatter.ISO_DATE)
 
-        // 1. Focus (Tasks)
-        val evaluatedTasks = when (period) {
+        // 1. Focus (Tasks) — exclude archived tasks; evaluate real scheduled & recurring occurrences in period
+        val activeTasks = tasks.filter { !it.isArchived }
+        var totalTasks = 0
+        var completedTasks = 0
+        when (period) {
             ProductivityPeriod.DAILY -> {
-                val dueToday = tasks.filter { it.dueDateIso == todayIso }
-                if (dueToday.isNotEmpty()) dueToday else tasks.filter { !it.isArchived }
+                val scheduledToday = activeTasks.filter { RecurrenceEngine.isTaskScheduledOnDate(it, todayIso) }
+                totalTasks = scheduledToday.size
+                completedTasks = scheduledToday.count {
+                    RecurrenceEngine.isCompletedOnDate(it, todayIso) ||
+                        it.isCompletedForDate ||
+                        (it.recurrenceType == RecurrenceType.NONE && it.isOneTimeCompleted)
+                }
             }
             ProductivityPeriod.WEEKLY, ProductivityPeriod.MONTHLY, ProductivityPeriod.YEARLY -> {
-                val inRange = tasks.filter {
-                    val d = it.dueDateIso
-                    !d.isNullOrBlank() && d >= periodStartDateIso && d <= todayIso
+                val periodDates = buildList {
+                    var cursor = periodStartDate
+                    while (!cursor.isAfter(today)) {
+                        add(cursor.format(DateTimeFormatter.ISO_DATE))
+                        cursor = cursor.plusDays(1)
+                    }
                 }
-                if (inRange.isNotEmpty()) inRange else tasks.filter { !it.isArchived }
+                val oneTimeInRange = activeTasks.filter { task ->
+                    task.recurrenceType == RecurrenceType.NONE &&
+                        task.dueDateIso.isNotBlank() &&
+                        task.dueDateIso in periodStartDateIso..todayIso
+                }
+                totalTasks += oneTimeInRange.size
+                completedTasks += oneTimeInRange.count {
+                    it.isOneTimeCompleted ||
+                        it.isCompletedForDate ||
+                        it.completedDates.any { d -> d in periodStartDateIso..todayIso }
+                }
+                val recurringTasks = activeTasks.filter { it.recurrenceType != RecurrenceType.NONE }
+                recurringTasks.forEach { task ->
+                    periodDates.forEach { dateIso ->
+                        if (RecurrenceEngine.isTaskScheduledOnDate(task, dateIso)) {
+                            totalTasks++
+                            if (RecurrenceEngine.isCompletedOnDate(task, dateIso)) {
+                                completedTasks++
+                            }
+                        }
+                    }
+                }
             }
         }
-        val totalTasks = evaluatedTasks.size
-        val completedTasks = evaluatedTasks.count { it.isCompletedForDate || it.isOneTimeCompleted }
+        val taskHasData = totalTasks > 0
         val taskScore = when {
             totalTasks == 0 -> 0
             else -> ((completedTasks.toFloat() / totalTasks.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
@@ -75,7 +112,8 @@ object ProductivityRadarEngine {
             scorePercent = taskScore,
             rawValue = "$completedTasks done",
             targetValue = "$totalTasks total",
-            statusSummary = taskSummary
+            statusSummary = taskSummary,
+            hasData = taskHasData
         )
 
         // 2. Consistency (Habits)
@@ -84,10 +122,11 @@ object ProductivityRadarEngine {
         val habitRaw: String
         val habitTarget: String
         val habitSummary: String
+        val habitHasData = totalHabits > 0
 
         when (period) {
             ProductivityPeriod.DAILY -> {
-                val completedToday = habits.count { it.isCompletedToday }
+                val completedToday = habits.count { it.isCompletedToday || todayIso in it.completedDates }
                 habitScore = when {
                     totalHabits == 0 -> 0
                     else -> ((completedToday.toFloat() / totalHabits.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
@@ -139,11 +178,33 @@ object ProductivityRadarEngine {
                     habitTarget = "0 habits"
                     habitSummary = "No active habits configured"
                 } else {
-                    val avgStreak = habits.map { it.currentStreak }.average().toFloat()
-                    habitScore = (avgStreak * 5f).roundToInt().coerceIn(0, 100)
-                    habitRaw = "${avgStreak.roundToInt()}d avg"
-                    habitTarget = "20d streak"
-                    habitSummary = "Macro habit consistency"
+                    var totalPossibleLogs = 0
+                    var actualCompletedLogs = 0
+                    habits.forEach { habit ->
+                        val createdDate = try {
+                            if (habit.createdAt > 0L) {
+                                Instant.ofEpochMilli(habit.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                            } else today
+                        } catch (_: Exception) {
+                            today
+                        }
+                        val earliestLogDate = habit.completedDates.mapNotNull {
+                            try { LocalDate.parse(it, DateTimeFormatter.ISO_DATE) } catch (_: Exception) { null }
+                        }.minOrNull()
+                        val effectiveOrigin = listOfNotNull(createdDate, earliestLogDate).minOrNull() ?: today
+                        val windowStart = maxOf(periodStartDate, minOf(effectiveOrigin, today))
+                        val activeDays = (ChronoUnit.DAYS.between(windowStart, today).toInt() + 1).coerceIn(1, 365)
+                        totalPossibleLogs += activeDays
+                        actualCompletedLogs += habit.completedDates.count { dateStr ->
+                            dateStr in periodStartDateIso..todayIso
+                        }
+                    }
+                    habitScore = if (totalPossibleLogs > 0) {
+                        ((actualCompletedLogs.toFloat() / totalPossibleLogs.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+                    } else 0
+                    habitRaw = "$actualCompletedLogs logs"
+                    habitTarget = "$totalPossibleLogs active days"
+                    habitSummary = "$actualCompletedLogs completions across active year"
                 }
             }
         }
@@ -153,11 +214,13 @@ object ProductivityRadarEngine {
             scorePercent = habitScore,
             rawValue = habitRaw,
             targetValue = habitTarget,
-            statusSummary = habitSummary
+            statusSummary = habitSummary,
+            hasData = habitHasData
         )
 
         // 3. Wellness (Hydration & Physical Vitality)
         val safeWaterGoal = if (waterGoalMl > 0) waterGoalMl else 2000
+        val wellnessHasData = waterCurrentMl > 0
         val waterScore = if (waterCurrentMl > 0) {
             ((waterCurrentMl.toFloat() / safeWaterGoal.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
         } else 0
@@ -167,22 +230,35 @@ object ProductivityRadarEngine {
             scorePercent = waterScore,
             rawValue = "${waterCurrentMl}ml",
             targetValue = "${safeWaterGoal}ml",
-            statusSummary = "${waterCurrentMl}ml / ${safeWaterGoal}ml water logged"
+            statusSummary = if (wellnessHasData) "${waterCurrentMl}ml / ${safeWaterGoal}ml water logged" else "No hydration logged",
+            hasData = wellnessHasData
         )
 
         // 4. Vision (Planning & Milestones)
         val totalMilestones = plans.sumOf { it.milestones.size }
         val completedMilestones = plans.sumOf { it.milestones.count { m -> m.isCompleted } }
+        val planningHasData = plans.isNotEmpty()
         val planningScore = when {
-            totalMilestones == 0 -> 0
+            plans.isEmpty() -> 0
+            totalMilestones == 0 -> {
+                val avgPlanProgress = plans.map { p ->
+                    if (p.status == PlanStatus.COMPLETED) 1f else p.progressFraction.coerceIn(0f, 1f)
+                }.average()
+                (avgPlanProgress * 100.0).roundToInt().coerceIn(0, 100)
+            }
             else -> ((completedMilestones.toFloat() / totalMilestones.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
         }
         val planningScoreModel = RadarDimensionScore(
             dimension = RadarDimension.PLANNING,
             scorePercent = planningScore,
-            rawValue = "$completedMilestones milestones",
-            targetValue = "$totalMilestones total",
-            statusSummary = if (totalMilestones == 0) "${plans.size} active strategic plans" else "$completedMilestones of $totalMilestones milestones reached"
+            rawValue = if (totalMilestones > 0) "$completedMilestones milestones" else "${plans.size} plans",
+            targetValue = if (totalMilestones > 0) "$totalMilestones total" else "${plans.size} total",
+            statusSummary = when {
+                plans.isEmpty() -> "No active strategic plans"
+                totalMilestones == 0 -> "${plans.size} active strategic plans"
+                else -> "$completedMilestones of $totalMilestones milestones reached"
+            },
+            hasData = planningHasData
         )
 
         // 5. Discipline (Streak momentum)
@@ -191,6 +267,7 @@ object ProductivityRadarEngine {
             ProductivityPeriod.MONTHLY -> 30
             ProductivityPeriod.YEARLY -> 100
         }
+        val disciplineHasData = currentStreak > 0
         val streakRatio = (currentStreak.toFloat() / streakTarget.toFloat()).coerceIn(0f, 1f)
         val disciplineScore = when {
             currentStreak <= 0 -> 0
@@ -202,7 +279,8 @@ object ProductivityRadarEngine {
             scorePercent = disciplineScore,
             rawValue = "$currentStreak days",
             targetValue = "$streakTarget days",
-            statusSummary = if (currentStreak > 0) "$currentStreak day streak ongoing" else "No active streak"
+            statusSummary = if (currentStreak > 0) "$currentStreak day streak ongoing" else "No active streak",
+            hasData = disciplineHasData
         )
 
         val dimensionScores = listOf(
@@ -213,8 +291,8 @@ object ProductivityRadarEngine {
             disciplineScoreModel
         )
 
-        // Real evaluation: check if user has ANY actual records
-        val hasAnyData = totalTasks > 0 || totalHabits > 0 || waterCurrentMl > 0 || plans.isNotEmpty() || currentStreak > 0
+        // Real evaluation: check if user has ANY actual records in this period
+        val hasAnyData = taskHasData || habitHasData || wellnessHasData || planningHasData || disciplineHasData
 
         val overallPercent = if (!hasAnyData) {
             0

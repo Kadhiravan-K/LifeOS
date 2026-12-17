@@ -51,7 +51,8 @@ data class RadarDimensionScore(
     val scorePercent: Int, // 0..100
     val rawValue: String,
     val targetValue: String,
-    val statusSummary: String
+    val statusSummary: String,
+    val hasData: Boolean = true
 )
 
 /**

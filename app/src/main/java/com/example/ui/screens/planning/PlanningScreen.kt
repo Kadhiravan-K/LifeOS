@@ -572,6 +572,7 @@ fun DailyPlanningBoard(
                 title = "Daily Execution Progress",
                 subtitle = "${DateUtils.formatDisplayDate(selectedDateIso)} • $completedItems of $totalItems completed",
                 progressFraction = progressFraction,
+                hasData = totalItems > 0,
                 breakdown = listOf(
                     "Goals" to "$completedGoals/$totalGoals",
                     "Tasks" to "$completedTasks/$totalTasks",
@@ -770,6 +771,7 @@ fun WeeklyPlanningBoard(
                 title = "Weekly Review & Objectives",
                 subtitle = "Week of ${DateUtils.formatDisplayDate(weekDays.firstOrNull() ?: selectedDateIso)} • $completedGoals of $totalGoals goals completed",
                 progressFraction = progressFraction,
+                hasData = totalGoals > 0,
                 breakdown = listOf(
                     "Weekly Goals" to "$completedGoals/$totalGoals",
                     "Priorities" to "${weeklyPriorities.size} active",
@@ -962,6 +964,7 @@ fun MonthlyPlanningBoard(
                 title = "Monthly Strategy & Milestones",
                 subtitle = "${DateUtils.formatMonthYear(selectedDateIso)} • $completedGoals of $totalGoals objectives met",
                 progressFraction = progressFraction,
+                hasData = totalGoals > 0,
                 breakdown = listOf(
                     "Monthly Goals" to "$completedGoals/$totalGoals",
                     "Deadlines" to "${deadlineTasks.size} dates",
@@ -1168,10 +1171,11 @@ fun YearlyPlanningBoard(
                 title = "Year $currentYear Vision & Grand Outcomes",
                 subtitle = "$completedGoals of $totalGoals annual goals accomplished",
                 progressFraction = progressFraction,
+                hasData = totalGoals > 0,
                 breakdown = listOf(
                     "Annual Goals" to "$completedGoals/$totalGoals",
                     "Milestones" to "${allYearlyMilestones.count { it.isCompleted }}/${allYearlyMilestones.size}",
-                    "Completion" to "${(progressFraction * 100).toInt()}%"
+                    "Completion" to if (totalGoals > 0) "${(progressFraction * 100).toInt()}%" else "—"
                 )
             )
         }
@@ -1335,6 +1339,7 @@ fun PlanningProgressCard(
     subtitle: String,
     progressFraction: Float,
     breakdown: List<Pair<String, String>>,
+    hasData: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -1354,10 +1359,10 @@ fun PlanningProgressCard(
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(
-                    text = "${(progressFraction * 100).toInt()}%",
+                    text = if (hasData) "${(progressFraction * 100).toInt()}%" else "—",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    color = if (hasData) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 

@@ -125,11 +125,17 @@ interface ChallengeDao {
 
 @Dao
 interface WaterLogDao {
-    @Query("SELECT * FROM water_logs WHERE dateIso = :dateIso LIMIT 1")
+    @Query("SELECT * FROM water_logs WHERE profileId = 1 AND dateIso = :dateIso LIMIT 1")
     fun getWaterLogFlow(dateIso: String): Flow<WaterLogEntity?>
 
-    @Query("SELECT * FROM water_logs WHERE dateIso = :dateIso LIMIT 1")
+    @Query("SELECT * FROM water_logs WHERE profileId = :profileId AND dateIso = :dateIso LIMIT 1")
+    fun getWaterLogForProfileFlow(profileId: Long, dateIso: String): Flow<WaterLogEntity?>
+
+    @Query("SELECT * FROM water_logs WHERE profileId = 1 AND dateIso = :dateIso LIMIT 1")
     suspend fun getWaterLog(dateIso: String): WaterLogEntity?
+
+    @Query("SELECT * FROM water_logs WHERE profileId = :profileId AND dateIso = :dateIso LIMIT 1")
+    suspend fun getWaterLogForProfile(profileId: Long, dateIso: String): WaterLogEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertOrUpdateWaterLog(waterLog: WaterLogEntity)
@@ -140,8 +146,17 @@ interface WaterLogDao {
     @Query("SELECT * FROM water_logs ORDER BY dateIso DESC LIMIT 30")
     fun getRecentWaterLogs(): Flow<List<WaterLogEntity>>
 
+    @Query("SELECT * FROM water_logs WHERE profileId = :profileId ORDER BY dateIso DESC LIMIT 30")
+    fun getRecentWaterLogsForProfile(profileId: Long): Flow<List<WaterLogEntity>>
+
     @Query("SELECT * FROM water_logs ORDER BY dateIso DESC")
     suspend fun getAllWaterLogsList(): List<WaterLogEntity>
+
+    @Query("SELECT * FROM water_logs WHERE profileId = :profileId ORDER BY dateIso DESC")
+    suspend fun getWaterLogsForProfileList(profileId: Long): List<WaterLogEntity>
+
+    @Query("DELETE FROM water_logs WHERE profileId = :profileId")
+    suspend fun deleteAllWaterLogsForProfile(profileId: Long)
 
     @Query("DELETE FROM water_logs")
     suspend fun deleteAllWaterLogs()

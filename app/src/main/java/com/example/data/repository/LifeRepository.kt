@@ -210,6 +210,8 @@ class LifeRepository(
             shiftDao.deleteAllAssignmentsForProfile(id)
             giveGetDao.deleteAllTransactionsForProfile(id)
             challengeDao.deleteChallengeForProfile(id)
+            waterLogDao.deleteAllWaterLogsForProfile(id)
+            gamificationDao.deleteProfileForId(id)
         }
         return deleted > 0
     }
@@ -266,7 +268,7 @@ class LifeRepository(
                             honeycombShortcutDao.deleteAllShortcutsForProfile(profileId)
                         }
                         ResetCategory.GAMIFICATION -> {
-                            resetGamificationProgress()
+                            resetGamificationProgress(profileId)
                         }
                         ResetCategory.TRASH -> {
                             trashDao.deleteAllTrashForProfile(profileId)
@@ -815,33 +817,13 @@ class LifeRepository(
     }
 
     // --- Seed Default Projects and Labels if empty ---
+    /**
+     * Intentionally a no-op: newly created profiles and clean installs must start with zero
+     * synthetic projects or labels. Users create their own workspace structure or install
+     * explicit opt-in templates.
+     */
     suspend fun seedDefaultProjectsAndLabels() {
-        val hasCompleted = preferences.hasCompletedOnboarding.first()
-        val hasExistingData = taskRepository.hasTasks() || habitDao.getAllHabitsList().isNotEmpty()
-        if (!hasCompleted && !hasExistingData) {
-            // Fresh install starts with a blank canvas
-            return
-        }
-
-        val existingProjects = projectDao.getAllProjectsList()
-        if (existingProjects.isEmpty()) {
-            val defaults = listOf(
-                ProjectItem(name = "Work & Career", emoji = "💼", colorId = "blue", orderIndex = 0),
-                ProjectItem(name = "Personal", emoji = "👤", colorId = "green", orderIndex = 1),
-                ProjectItem(name = "Health & Fitness", emoji = "🏃", colorId = "orange", orderIndex = 2)
-            )
-            projectDao.insertProjects(defaults.map { it.toEntity() })
-        }
-
-        val existingLabels = labelDao.getAllLabelsList()
-        if (existingLabels.isEmpty()) {
-            val defaults = listOf(
-                LabelItem(name = "important", colorId = "red", orderIndex = 0, isFavorite = true),
-                LabelItem(name = "learning", colorId = "blue", orderIndex = 1),
-                LabelItem(name = "routine", colorId = "mint_green", orderIndex = 2)
-            )
-            labelDao.insertLabels(defaults.map { it.toEntity() })
-        }
+        // Issue 08: Never auto-seed sample projects or labels.
     }
 
     /**
@@ -980,9 +962,9 @@ class LifeRepository(
         val updated = entity.copy(completedDatesJson = JsonMappers.serializeStringList(completedDates))
         habitDao.updateHabit(updated)
 
-        // Gamification: Anti-farming event key & habit check-in XP
+        // Gamification: Anti-farming event key & habit check-in XP (strictly profile-scoped)
         val eventKey = GamificationEngine.createEventKey("HABIT_COMPLETE", habitId.toString(), dateIso)
-        val allHabitsKey = GamificationEngine.createEventKey("HABITS_ALL_COMPLETE", "all", dateIso)
+        val allHabitsKey = GamificationEngine.createEventKey("HABITS_ALL_COMPLETE", "p${entity.profileId}", dateIso)
         if (isNewlyCompleted) {
             awardXpAndCoins(
                 eventKey,
@@ -990,8 +972,8 @@ class LifeRepository(
                 GamificationEngine.COINS_HABIT_CHECKIN,
                 "Checked in habit: ${entity.title}"
             )
-            val allHabits = habitDao.getAllHabitsList()
-            val allDoneToday = allHabits.isNotEmpty() && allHabits.all { h ->
+            val profileHabits = habitDao.getHabitsForProfileList(entity.profileId)
+            val allDoneToday = profileHabits.isNotEmpty() && profileHabits.all { h ->
                 if (h.id == habitId) true else JsonMappers.parseStringList(h.completedDatesJson).contains(dateIso)
             }
             if (allDoneToday) {
@@ -1121,34 +1103,41 @@ class LifeRepository(
         )
     }
 
-    // --- Water Log Flow ---
+    // --- Water Log Flow (Strictly Profile-Scoped) ---
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun getWaterLogForDate(dateIso: String): Flow<WaterLogEntity> {
-        return waterLogDao.getWaterLogFlow(dateIso).map { log ->
-            log ?: WaterLogEntity(dateIso = dateIso, amountMl = 0, goalMl = 2000)
+        return activeProfileIdFlow.flatMapLatest { profileId ->
+            waterLogDao.getWaterLogForProfileFlow(profileId, dateIso).map { log ->
+                log ?: WaterLogEntity(dateIso = dateIso, amountMl = 0, goalMl = 2000, profileId = profileId)
+            }
         }
     }
 
     suspend fun addWater(amountDelta: Int, dateIso: String, goalMl: Int = 2000) {
-        val current = waterLogDao.getWaterLog(dateIso)
+        val profileId = getActiveProfileId()
+        val current = waterLogDao.getWaterLogForProfile(profileId, dateIso)
         val currentAmount = current?.amountMl ?: 0
         val newAmount = (currentAmount + amountDelta).coerceAtLeast(0)
         val updated = WaterLogEntity(
             dateIso = dateIso,
             amountMl = newAmount,
             goalMl = current?.goalMl ?: goalMl,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            profileId = profileId
         )
         waterLogDao.insertOrUpdateWaterLog(updated)
     }
 
     suspend fun resetWater(dateIso: String) {
-        val current = waterLogDao.getWaterLog(dateIso) ?: return
+        val profileId = getActiveProfileId()
+        val current = waterLogDao.getWaterLogForProfile(profileId, dateIso) ?: return
         waterLogDao.insertOrUpdateWaterLog(current.copy(amountMl = 0, updatedAt = System.currentTimeMillis()))
     }
 
     suspend fun updateWaterGoal(goalMl: Int, dateIso: String) {
         preferences.setWaterGoalMl(goalMl)
-        val current = waterLogDao.getWaterLog(dateIso)
+        val profileId = getActiveProfileId()
+        val current = waterLogDao.getWaterLogForProfile(profileId, dateIso)
         if (current != null) {
             waterLogDao.insertOrUpdateWaterLog(current.copy(goalMl = goalMl, updatedAt = System.currentTimeMillis()))
         } else {
@@ -1157,7 +1146,8 @@ class LifeRepository(
                     dateIso = dateIso,
                     amountMl = 0,
                     goalMl = goalMl,
-                    updatedAt = System.currentTimeMillis()
+                    updatedAt = System.currentTimeMillis(),
+                    profileId = profileId
                 )
             )
         }
@@ -1661,7 +1651,8 @@ class LifeRepository(
     }
 
     suspend fun seedDefaultHoneycombShortcuts() {
-        val existing = honeycombShortcutDao.getAllShortcutsList()
+        val profileId = getActiveProfileId()
+        val existing = honeycombShortcutDao.getShortcutsForProfileList(profileId)
         // Do not auto-install template shortcuts on fresh install or upgrade.
         // An empty Room database must remain empty across Home and widget.
         if (existing.isNotEmpty()) {
@@ -1696,24 +1687,21 @@ class LifeRepository(
     }
 
     suspend fun resetHoneycombShortcutsToDefault() {
-        honeycombShortcutDao.clearAllShortcuts()
+        val profileId = getActiveProfileId()
+        honeycombShortcutDao.deleteAllShortcutsForProfile(profileId)
         val coords = HoneycombLayoutTemplate.generateCoordinates(HoneycombLayoutTemplate.STANDARD, DefaultHoneycombShortcuts.list.size)
         val entities = DefaultHoneycombShortcuts.list.mapIndexed { index, item ->
             val (q, r) = coords.getOrElse(index) { Pair(index % 3, index / 3) }
-            item.copy(orderIndex = index, coordQ = q, coordR = r).toEntity()
+            item.copy(profileId = profileId, orderIndex = index, coordQ = q, coordR = r).toEntity()
         }
         honeycombShortcutDao.insertShortcuts(entities)
     }
 
     suspend fun applyHoneycombTemplate(template: HoneycombLayoutTemplate) {
-        var shortcuts = honeycombShortcutDao.getAllShortcutsList()
+        val profileId = getActiveProfileId()
+        val shortcuts = honeycombShortcutDao.getShortcutsForProfileList(profileId)
         if (shortcuts.isEmpty()) {
-            val defaultCoords = HoneycombLayoutTemplate.generateCoordinates(template, DefaultHoneycombShortcuts.list.size)
-            val entities = DefaultHoneycombShortcuts.list.mapIndexed { index, item ->
-                val (q, r) = defaultCoords.getOrElse(index) { Pair(index % 3, index / 3) }
-                item.copy(orderIndex = index, coordQ = q, coordR = r).toEntity()
-            }
-            honeycombShortcutDao.insertShortcuts(entities)
+            // Do not fabricate sample shortcuts on an empty profile; layout template applies to user shortcuts.
             return
         }
         val coords = HoneycombLayoutTemplate.generateCoordinates(template, shortcuts.size)
@@ -1965,17 +1953,20 @@ class LifeRepository(
         list.map { PlanMilestone(it.id, it.planId, it.title, it.isCompleted, it.orderIndex) }
     }
 
-    // --- GAMIFICATION REPOSITORY ---
-    val gamificationProfileFlow: Flow<GamificationProfile> = gamificationDao.getProfileFlow().map { entity ->
-        if (entity != null) {
-            GamificationProfile(
-                currentXp = entity.currentXp,
-                currentCoins = entity.currentCoins,
-                currentLevel = entity.currentLevel,
-                hunterRank = HunterRank.fromString(entity.hunterRank)
-            )
-        } else {
-            GamificationProfile()
+    // --- GAMIFICATION REPOSITORY (Profile-Scoped) ---
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val gamificationProfileFlow: Flow<GamificationProfile> = activeProfileIdFlow.flatMapLatest { profileId ->
+        gamificationDao.getProfileFlow(profileId).map { entity ->
+            if (entity != null) {
+                GamificationProfile(
+                    currentXp = entity.currentXp,
+                    currentCoins = entity.currentCoins,
+                    currentLevel = entity.currentLevel,
+                    hunterRank = HunterRank.fromString(entity.hunterRank)
+                )
+            } else {
+                GamificationProfile()
+            }
         }
     }
 
@@ -1988,13 +1979,14 @@ class LifeRepository(
     }
 
     suspend fun seedDefaultGamification() {
-        val prof = gamificationDao.getProfile()
+        val profileId = getActiveProfileId()
+        val prof = gamificationDao.getProfile(profileId)
         if (prof == null) {
             gamificationDao.insertOrUpdateProfile(
                 GamificationProfileEntity(
-                    id = 1,
+                    id = profileId,
                     currentXp = 0L,
-                    currentCoins = 50,
+                    currentCoins = 0,
                     currentLevel = 1,
                     hunterRank = "E"
                 )
@@ -2027,9 +2019,12 @@ class LifeRepository(
         }
     }
 
-    val habitStreaksFlow: Flow<StreakResult> = habitDao.getAllHabits().map { habits ->
-        val allDates = habits.flatMap { JsonMappers.parseStringList(it.completedDatesJson) }.toSet()
-        GamificationEngine.calculateStreaks(allDates, DateUtils.todayString())
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val habitStreaksFlow: Flow<StreakResult> = activeProfileIdFlow.flatMapLatest { profileId ->
+        habitDao.getHabitsForProfile(profileId).map { habits ->
+            val allDates = habits.flatMap { JsonMappers.parseStringList(it.completedDatesJson) }.toSet()
+            GamificationEngine.calculateStreaks(allDates, DateUtils.todayString())
+        }
     }
 
     val taskStreaksFlow: Flow<StreakResult> get() = taskRepository.taskStreaksFlow
@@ -2047,7 +2042,8 @@ class LifeRepository(
             )
         )
 
-        val profile = gamificationDao.getProfile() ?: GamificationProfileEntity(1, 0, 50, 1, "E")
+        val profileId = getActiveProfileId()
+        val profile = gamificationDao.getProfile(profileId) ?: GamificationProfileEntity(profileId, 0, 0, 1, "E")
         val newXp = profile.currentXp + xp
         val newCoins = profile.currentCoins + coins
         val level = GamificationEngine.calculateLevelFromXp(newXp)
@@ -2068,7 +2064,8 @@ class LifeRepository(
     suspend fun revokeXpAndCoins(eventKey: String): Boolean {
         val existing = gamificationDao.getXpEvent(eventKey) ?: return false
         gamificationDao.deleteXpEvent(eventKey)
-        val profile = gamificationDao.getProfile() ?: return false
+        val profileId = getActiveProfileId()
+        val profile = gamificationDao.getProfile(profileId) ?: return false
         val newXp = (profile.currentXp - existing.xpAwarded).coerceAtLeast(0L)
         val newCoins = (profile.currentCoins - existing.coinsAwarded).coerceAtLeast(0)
         val level = GamificationEngine.calculateLevelFromXp(newXp)
@@ -2087,9 +2084,11 @@ class LifeRepository(
     }
 
     suspend fun evaluateAchievements() {
-        // 1. Task completions
-        val allTasks = taskRepository.getAllTasksList()
-        val totalCompletedTasks = allTasks.count { it.isOneTimeCompleted } + allTasks.sumOf {
+        val profileId = getActiveProfileId()
+
+        // 1. Task completions (scoped to active profile)
+        val profileTasks = taskRepository.getTasksForProfileList(profileId)
+        val totalCompletedTasks = profileTasks.count { it.isOneTimeCompleted } + profileTasks.sumOf {
             JsonMappers.parseStringList(it.completedDatesJson).size
         }
         if (totalCompletedTasks >= 1) checkAndUnlockAchievement("FIRST_TASK")
@@ -2097,9 +2096,9 @@ class LifeRepository(
         if (totalCompletedTasks >= 50) checkAndUnlockAchievement("TASK_50")
         if (totalCompletedTasks >= 100) checkAndUnlockAchievement("TASK_100")
 
-        // 2. Habit streaks
-        val allHabits = habitDao.getAllHabitsList()
-        val allHabitDates = allHabits.flatMap {
+        // 2. Habit streaks (scoped to active profile)
+        val profileHabits = habitDao.getHabitsForProfileList(profileId)
+        val allHabitDates = profileHabits.flatMap {
             JsonMappers.parseStringList(it.completedDatesJson)
         }.toSet()
         val streakInfo = GamificationEngine.calculateStreaks(allHabitDates)
@@ -2108,13 +2107,13 @@ class LifeRepository(
         if (maxStreak >= 7) checkAndUnlockAchievement("STREAK_7")
         if (maxStreak >= 30) checkAndUnlockAchievement("STREAK_30")
 
-        // 3. Hydration
-        val allWaterLogs = waterLogDao.getAllWaterLogsList()
-        val goalMetCount = allWaterLogs.count { it.amountMl >= it.goalMl && it.goalMl > 0 }
+        // 3. Hydration (scoped to active profile)
+        val profileWaterLogs = waterLogDao.getWaterLogsForProfileList(profileId)
+        val goalMetCount = profileWaterLogs.count { it.amountMl >= it.goalMl && it.goalMl > 0 }
         if (goalMetCount >= 5) checkAndUnlockAchievement("HYDRATION_HERO")
 
         // 4. Challenge
-        val challenge = challengeDao.getChallengeForProfile(getActiveProfileId())
+        val challenge = challengeDao.getChallengeForProfile(profileId)
         if (challenge != null) {
             val logs = JsonMappers.parseChallengeDailyLogs(challenge.dailyLogsJson)
             val rules = JsonMappers.parseChallengeRules(challenge.rulesJson)
@@ -2127,8 +2126,8 @@ class LifeRepository(
             if (successfulDays >= 75) checkAndUnlockAchievement("CHALLENGE_COMPLETE")
         }
 
-        // 5. Plans
-        val planCount = planDao.getAllPlansList().size
+        // 5. Plans (scoped to active profile)
+        val planCount = planDao.getPlansForProfileList(profileId).size
         if (planCount >= 1) checkAndUnlockAchievement("PLANNER_INITIATE")
 
         // 6. Templates
@@ -2136,16 +2135,17 @@ class LifeRepository(
         if (installedTemplates.isNotEmpty()) checkAndUnlockAchievement("TEMPLATE_MASTER")
 
         // 7. Level 10
-        val profile = gamificationDao.getProfile()
+        val profile = gamificationDao.getProfile(profileId)
         if (profile != null && profile.currentLevel >= 10) checkAndUnlockAchievement("LEVEL_10")
     }
 
-    suspend fun resetGamificationProgress() {
+    suspend fun resetGamificationProgress(profileId: Long? = null) {
+        val targetProfileId = profileId ?: getActiveProfileId()
         gamificationDao.insertOrUpdateProfile(
             GamificationProfileEntity(
-                id = 1,
+                id = targetProfileId,
                 currentXp = 0L,
-                currentCoins = 50,
+                currentCoins = 0,
                 currentLevel = 1,
                 hunterRank = "E",
                 updatedAt = System.currentTimeMillis()
@@ -2518,7 +2518,7 @@ class LifeRepository(
 
     suspend fun redeemReward(rewardId: Long): Boolean {
         val reward = gamificationDao.getRewardById(rewardId) ?: return false
-        val profile = gamificationDao.getProfile() ?: return false
+        val profile = gamificationDao.getProfile(getActiveProfileId()) ?: return false
         if (profile.currentCoins < reward.coinCost) return false
 
         gamificationDao.insertOrUpdateProfile(
@@ -2545,7 +2545,7 @@ class LifeRepository(
     }
 
     suspend fun redeemTemporaryPremium(): Result<String> {
-        val profile = gamificationDao.getProfile() ?: return Result.failure(IllegalStateException("No gamification profile"))
+        val profile = gamificationDao.getProfile(getActiveProfileId()) ?: return Result.failure(IllegalStateException("No gamification profile"))
         val cost = com.example.domain.gamification.TemporaryPremiumTierPolicy.DEFAULT_COIN_COST
         if (profile.currentCoins < cost) {
             return Result.failure(IllegalStateException("Not enough coins! Need $cost 🪙"))

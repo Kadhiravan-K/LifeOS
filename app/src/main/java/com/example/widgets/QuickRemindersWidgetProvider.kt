@@ -188,15 +188,7 @@ class QuickRemindersWidgetProvider : AppWidgetProvider() {
         rv.setOnClickPendingIntent(R.id.widget_header, quickAddPi)
         rv.setOnClickPendingIntent(R.id.widget_empty_view, quickAddPi)
 
-        var shortcuts = db.honeycombShortcutDao().getShortcutsForProfileList(activeProfileId)
-
-        // Auto-seed defaults if database shortcuts are empty so widget never stays blank
-        if (shortcuts.isEmpty()) {
-            try {
-                repository.seedDefaultHoneycombShortcuts()
-                shortcuts = db.honeycombShortcutDao().getShortcutsForProfileList(activeProfileId)
-            } catch (_: Exception) {}
-        }
+        val shortcuts = db.honeycombShortcutDao().getShortcutsForProfileList(activeProfileId)
 
         if (shortcuts.isEmpty()) {
             rv.setViewVisibility(R.id.widget_empty_view, View.VISIBLE)
@@ -211,7 +203,7 @@ class QuickRemindersWidgetProvider : AppWidgetProvider() {
         val tasks = db.taskDao().getTasksForProfileList(activeProfileId)
         val habits = db.habitDao().getHabitsForProfileList(activeProfileId)
         val projects = db.projectDao().getAllProjectsForProfileList(activeProfileId)
-        val waterLog = db.waterLogDao().getWaterLog(todayIso)
+        val waterLog = db.waterLogDao().getWaterLogForProfile(activeProfileId, todayIso)
         val waterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
         val activeChallenge = db.challengeDao().getChallengeForProfile(activeProfileId)
         val challengeLogs = activeChallenge?.let { JsonMappers.parseChallengeDailyLogs(it.dailyLogsJson) }
