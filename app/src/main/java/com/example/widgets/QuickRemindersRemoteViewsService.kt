@@ -104,7 +104,7 @@ internal class QuickRemindersRemoteViewsFactory(
                 val todayIso = DateUtils.todayString()
                 val waterLog = db.waterLogDao().getWaterLog(todayIso)
                 val waterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
-                val activeChallenge = db.challengeDao().getActiveChallenge()
+                val activeChallenge = db.challengeDao().getChallengeForProfile(activeProfileId)
                 val challengeLogs = activeChallenge?.let { JsonMappers.parseChallengeDailyLogs(it.dailyLogsJson) }
                 val todayChallengeLog = challengeLogs?.get(todayIso)
 

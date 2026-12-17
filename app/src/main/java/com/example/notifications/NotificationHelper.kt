@@ -857,6 +857,44 @@ object NotificationHelper {
     }
 
     const val TEST_REMINDER_NOTIFICATION_ID = 77777
+    const val CHALLENGE_REMINDER_NOTIFICATION_ID = 4001
+    const val CHALLENGE_REMINDER_REQUEST_CODE = 4001
+    const val ACTION_CHALLENGE_REMINDER = "com.example.ACTION_CHALLENGE_REMINDER"
+
+    /**
+     * Cancels active 75-Day Challenge notifications and any pending challenge reminder alarms.
+     * Preserves unrelated task, habit, and medication notifications.
+     */
+    fun cancelChallengeNotifications(context: Context) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            if (nm != null) {
+                nm.cancel(CHALLENGE_REMINDER_NOTIFICATION_ID)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    nm.activeNotifications
+                        .filter { it.notification.channelId == CHANNEL_CHALLENGES }
+                        .forEach { nm.cancel(it.tag, it.id) }
+                }
+            }
+        } catch (_: Exception) {}
+
+        try {
+            val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
+                action = ACTION_CHALLENGE_REMINDER
+            }
+            val pendingIntent = PendingIntent.getBroadcast(
+                context,
+                CHALLENGE_REMINDER_REQUEST_CODE,
+                intent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+            )
+            if (pendingIntent != null) {
+                alarmManager.cancel(pendingIntent)
+                pendingIntent.cancel()
+            }
+        } catch (_: Exception) {}
+    }
 
     fun showTestReminderNotification(context: Context) {
         if (!hasNotificationPermission(context)) return

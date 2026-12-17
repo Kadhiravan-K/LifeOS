@@ -2452,10 +2452,52 @@ class LifeViewModel(
         }
     }
 
+    private val _isResettingChallenge = MutableStateFlow(false)
+    val isResettingChallenge: StateFlow<Boolean> = _isResettingChallenge.asStateFlow()
+
+    /**
+     * Executes an atomic, single-flight reset of the active profile's 75-Day Challenge.
+     * Clears daily completion logs, recalculates progress/streak to Day 1, cleans up active
+     * challenge notifications, refreshes scheduled reminders, and updates home screen widgets.
+     * Returns false if a reset is already in progress (prevents duplicate taps).
+     */
+    suspend fun executeChallengeReset(startDateIso: String = DateUtils.todayString()): Boolean {
+        if (!_isResettingChallenge.compareAndSet(expect = false, update = true)) {
+            return false
+        }
+        try {
+            repository.resetChallenge(
+                newStartDateIso = startDateIso,
+                preserveRules = true
+            )
+            try {
+                NotificationHelper.cancelChallengeNotifications(getApplication())
+            } catch (_: Exception) {}
+            try {
+                ReminderScheduler.rescheduleAll(getApplication())
+            } catch (_: Exception) {}
+            try {
+                WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
+            } catch (_: Exception) {}
+            return true
+        } finally {
+            _isResettingChallenge.value = false
+        }
+    }
+
+    fun resetChallenge(
+        startDateIso: String = DateUtils.todayString(),
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val executed = executeChallengeReset(startDateIso)
+            onComplete(executed)
+        }
+    }
+
     fun restartChallenge(startDateIso: String = todayIso) {
         viewModelScope.launch {
-            repository.restartChallenge(startDateIso)
-            WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
+            executeChallengeReset(startDateIso)
         }
     }
 

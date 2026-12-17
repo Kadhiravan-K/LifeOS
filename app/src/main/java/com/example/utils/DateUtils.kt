@@ -89,6 +89,15 @@ object DateUtils {
         return LocalDate.ofEpochDay(epochDay).format(ISO_FORMATTER)
     }
 
+    fun isValidIsoDate(isoDate: String): Boolean {
+        return try {
+            LocalDate.parse(isoDate.trim(), ISO_FORMATTER)
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isoStringToEpochDay(isoDate: String, clock: Clock = Clock.systemDefaultZone()): Long {
         return try {
             LocalDate.parse(isoDate.trim(), ISO_FORMATTER).toEpochDay()

@@ -130,8 +130,8 @@ LifeTimePickerField(
                 ComponentParam("maxDateIso", "String?", "Optional upper constraint (later dates disabled)"),
                 ComponentParam("isNullable", "Boolean", "Whether date can be cleared back to blank")
             ),
-            usageLocations = listOf("TaskAdvancedEditorSheet", "TaskQuickAddSheet", "ChallengeScreen", "SubscriptionEditorSheet", "TrackerEditorSheet"),
-            reuseRecommendations = "Replace boilerplate rememberDatePickerState and DatePickerDialog in ChallengeScreen and TrackerEditorSheet with LifeDatePickerField.",
+            usageLocations = listOf("TaskAdvancedEditorSheet", "TaskQuickAddSheet", "ChallengeScreen (ResetChallengeConfirmationDialog)", "SubscriptionEditorSheet", "TrackerEditorSheet"),
+            reuseRecommendations = "Replace boilerplate rememberDatePickerState and DatePickerDialog in TrackerEditorSheet with LifeDatePickerField (ChallengeScreen now uses LifeDatePickerField).",
             codeExample = """
 var dueDateIso by remember { mutableStateOf(DateUtils.todayString()) }
 
@@ -366,8 +366,8 @@ LabeledUrlEditor(
                 ComponentParam("onConfirm", "() -> Unit", "Callback executed on confirmation"),
                 ComponentParam("onDismiss", "() -> Unit", "Callback executed on cancellation")
             ),
-            usageLocations = listOf("SettingsScreen (Reset/Purge)", "ChallengeScreen (Restart)", "TasksScreen (Bulk Delete)", "TrashBinDialog"),
-            reuseRecommendations = "Replace all unstyled AlertDialog instances across SettingsScreen and ChallengeScreen with SecureConfirmationDialog.",
+            usageLocations = listOf("SettingsScreen (Reset/Purge)", "ChallengeScreen (ResetChallengeConfirmationDialog)", "TasksScreen (Bulk Delete)", "TrashBinDialog"),
+            reuseRecommendations = "Use SecureConfirmationDialog (with optional extraContent and requiredConfirmationPhrase) for all destructive confirmations across SettingsScreen and ChallengeScreen.",
             codeExample = """
 var showConfirm by remember { mutableStateOf(false) }
 

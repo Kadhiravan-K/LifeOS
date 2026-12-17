@@ -1,7 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,17 +36,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.rememberDatePickerState
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -59,12 +56,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.domain.model.ChallengeResetPreview
+import com.example.domain.model.ChallengeState
 import com.example.domain.model.DefaultTaskCategories
 import com.example.domain.model.HabitItem
 import com.example.domain.model.RecurrenceType
 import com.example.domain.model.Subtask
 import com.example.domain.model.TaskItem
 import com.example.domain.model.TaskPriority
+import com.example.domain.reset.ResetSecurityPolicy
 import com.example.domain.schedule.ScheduleConflictEngine
 import com.example.utils.DateUtils
 
@@ -735,53 +735,103 @@ fun HabitEditModal(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Secure confirmation modal for resetting the 75-Day Challenge.
+ * Built on [SecureConfirmationDialog] and [LifeDatePickerField] so destructive styling,
+ * haptic warning, and username confirmation are handled by the shared safety component.
+ */
 @Composable
-fun RestartChallengeDialog(
+fun ResetChallengeConfirmationDialog(
+    challengeState: ChallengeState,
+    activeProfileName: String? = null,
+    isLoading: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirmRestart: (newStartDateIso: String) -> Unit
+    onConfirmReset: (newStartDateIso: String) -> Unit
 ) {
-    var startDateIso by remember { mutableStateOf(DateUtils.todayString()) }
-    var showDatePicker by remember { mutableStateOf(false) }
-    val datePickerState = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis())
+    val today = remember { DateUtils.todayString() }
+    var startDateIso by remember { mutableStateOf(today) }
+    val preview = remember(challengeState, startDateIso) {
+        ChallengeResetPreview.build(challengeState, startDateIso)
+    }
+    val requiredPhrase = remember(activeProfileName) {
+        ResetSecurityPolicy.getRequiredConfirmationPhrase(activeProfileName)
+    }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Restart 75-Day Challenge?",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.error
-            )
-        },
-        text = {
-            Column {
-                Text(
-                    text = "This will reset your current progress and restart the 75-day discipline cycle from Day 1.",
-                    style = MaterialTheme.typography.bodyMedium
+    SecureConfirmationDialog(
+        title = "Reset 75-Day Challenge?",
+        message = "This will erase your current challenge progress and restart your ${challengeState.targetDays}-day cycle from Day 1.",
+        consequenceText = "Irreversible: ${preview.completedDaysToClear} completed day(s), ${preview.loggedDaysToClear} daily log(s), and your ${preview.currentStreakToReset}-day streak will be permanently lost.",
+        requiredConfirmationPhrase = requiredPhrase,
+        confirmLabel = if (isLoading) "Resetting..." else "Reset Challenge",
+        cancelLabel = "Cancel",
+        isDestructive = true,
+        isLoading = isLoading,
+        icon = Icons.Default.RestartAlt,
+        extraContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Detailed Impact Breakdown
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("challenge_reset_consequences_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "What Changes on Reset",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        ResetDetailLine(
+                            label = "Cleared data:",
+                            value = "All daily rule check-offs (${preview.loggedDaysToClear} logged day(s)) and active challenge notifications."
+                        )
+                        ResetDetailLine(
+                            label = "Completed days lost:",
+                            value = "${preview.completedDaysToClear} completed day(s) will be permanently erased."
+                        )
+                        ResetDetailLine(
+                            label = "Streak & progress:",
+                            value = "Your ${preview.currentStreakToReset}-day streak and ${preview.currentProgressPercent}% progress restart to 0 from Day 1."
+                        )
+                        ResetDetailLine(
+                            label = "Start & end dates:",
+                            value = "Changes from ${DateUtils.formatDisplayDate(preview.previousStartDateIso)} to ${DateUtils.formatDisplayDate(preview.newStartDateIso)} (Ends ${DateUtils.formatDisplayDate(preview.newEndDateIso)})."
+                        )
+                        ResetDetailLine(
+                            label = "Kept intact:",
+                            value = "Your ${preview.preservedRulesCount} challenge rule(s), tasks, habits, projects, earned XP, and other profiles remain safe."
+                        )
+                    }
+                }
+
+                // New Start Date Selector
+                LifeDatePickerField(
+                    selectedDateIso = startDateIso,
+                    onDateSelected = { startDateIso = it },
+                    label = "New Day 1 Start Date",
+                    enabled = !isLoading,
+                    modifier = Modifier.testTag("challenge_reset_start_date_picker")
                 )
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = startDateIso,
-                    onValueChange = { startDateIso = it },
-                    label = { Text("Start Date") },
-                    trailingIcon = {
-                        IconButton(onClick = { showDatePicker = true }) {
-                            Icon(Icons.Default.CalendarToday, contentDescription = "Pick date from calendar", tint = MaterialTheme.colorScheme.primary)
-                        }
-                    },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    val today = DateUtils.todayString()
-                    val yesterday = DateUtils.addDays(today, -1)
-                    val tomorrow = DateUtils.addDays(today, 1)
+
+                val yesterday = remember(today) { DateUtils.addDays(today, -1) }
+                val tomorrow = remember(today) { DateUtils.addDays(today, 1) }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
                     listOf("Today" to today, "Yesterday" to yesterday, "Tomorrow" to tomorrow).forEach { (lbl, dVal) ->
                         FilterChip(
                             selected = startDateIso == dVal,
+                            enabled = !isLoading,
                             onClick = { startDateIso = dVal },
                             label = { Text(lbl, fontSize = 11.sp) }
                         )
@@ -789,46 +839,50 @@ fun RestartChallengeDialog(
                 }
             }
         },
-        confirmButton = {
-            Button(
-                onClick = { onConfirmRestart(startDateIso) },
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            ) {
-                Text("Confirm Restart")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
+        onConfirm = { onConfirmReset(preview.newStartDateIso) },
+        onDismiss = onDismiss
     )
+}
 
-    if (showDatePicker) {
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val millis = datePickerState.selectedDateMillis
-                        if (millis != null) {
-                            startDateIso = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(millis))
-                        }
-                        showDatePicker = false
-                    }
-                ) {
-                    Text("Select")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
-                }
-            }
-        ) {
-            DatePicker(state = datePickerState)
-        }
+@Composable
+private fun ResetDetailLine(
+    label: String,
+    value: String
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
+}
+
+@Composable
+fun RestartChallengeDialog(
+    challengeState: ChallengeState? = null,
+    activeProfileName: String? = null,
+    isLoading: Boolean = false,
+    onDismiss: () -> Unit,
+    onConfirmRestart: (newStartDateIso: String) -> Unit
+) {
+    val fallbackState = challengeState ?: ChallengeState(
+        startDateIso = DateUtils.todayString(),
+        rules = com.example.domain.model.DefaultChallengeRules.list
+    )
+    ResetChallengeConfirmationDialog(
+        challengeState = fallbackState,
+        activeProfileName = activeProfileName,
+        isLoading = isLoading,
+        onDismiss = onDismiss,
+        onConfirmReset = onConfirmRestart
+    )
 }
 
 @Composable

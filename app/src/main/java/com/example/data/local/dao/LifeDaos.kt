@@ -101,6 +101,12 @@ interface ChallengeDao {
     @Query("SELECT * FROM challenges WHERE id = 1 LIMIT 1")
     suspend fun getActiveChallenge(): ChallengeEntity?
 
+    @Query("SELECT * FROM challenges WHERE id = :profileId LIMIT 1")
+    fun getChallengeForProfileFlow(profileId: Long): Flow<ChallengeEntity?>
+
+    @Query("SELECT * FROM challenges WHERE id = :profileId LIMIT 1")
+    suspend fun getChallengeForProfile(profileId: Long): ChallengeEntity?
+
     @Query("SELECT * FROM challenges")
     suspend fun getAllChallenges(): List<ChallengeEntity>
 
@@ -109,6 +115,9 @@ interface ChallengeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertChallenges(challenges: List<ChallengeEntity>)
+
+    @Query("DELETE FROM challenges WHERE id = :profileId")
+    suspend fun deleteChallengeForProfile(profileId: Long)
 
     @Query("DELETE FROM challenges")
     suspend fun deleteChallenge()

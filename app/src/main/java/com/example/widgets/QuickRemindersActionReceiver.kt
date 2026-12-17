@@ -162,7 +162,8 @@ class QuickRemindersActionReceiver : BroadcastReceiver() {
                     repository.addWater(250, todayIso)
                 }
                 "CHALLENGE_RULE" -> {
-                    val activeChallenge = db.challengeDao().getActiveChallenge()
+                    val activeProfileId = repository.getActiveProfileId()
+                    val activeChallenge = db.challengeDao().getChallengeForProfile(activeProfileId)
                     val rules = activeChallenge?.let { JsonMappers.parseChallengeRules(it.rulesJson) } ?: emptyList()
                     val matchedRule = rules.find {
                         it.id == effectiveTargetId ||

@@ -1,5 +1,7 @@
 package com.example.domain.model
 
+import com.example.utils.DateUtils
+
 enum class ChallengeStatus {
     ACTIVE,
     COMPLETED,
@@ -32,7 +34,48 @@ data class ChallengeState(
     val progressPercentage: Float = 0f,
     val currentStreak: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    val endDateIso: String
+        get() = DateUtils.addDays(startDateIso, (targetDays - 1).coerceAtLeast(0))
+}
+
+/**
+ * Structured preview of what resetting the 75-Day Challenge will clear vs preserve.
+ */
+data class ChallengeResetPreview(
+    val completedDaysToClear: Int,
+    val loggedDaysToClear: Int,
+    val currentStreakToReset: Int,
+    val currentProgressPercent: Int,
+    val previousStartDateIso: String,
+    val previousEndDateIso: String,
+    val newStartDateIso: String,
+    val newEndDateIso: String,
+    val preservedRulesCount: Int
+) {
+    companion object {
+        fun build(state: ChallengeState, newStartDateIso: String): ChallengeResetPreview {
+            val safeNewStart = try {
+                java.time.LocalDate.parse(newStartDateIso.trim())
+                newStartDateIso.trim()
+            } catch (_: Exception) {
+                DateUtils.todayString()
+            }
+            val newEnd = DateUtils.addDays(safeNewStart, (state.targetDays - 1).coerceAtLeast(0))
+            return ChallengeResetPreview(
+                completedDaysToClear = state.completedDaysCount,
+                loggedDaysToClear = state.logs.size,
+                currentStreakToReset = state.currentStreak,
+                currentProgressPercent = (state.progressPercentage * 100).toInt().coerceIn(0, 100),
+                previousStartDateIso = state.startDateIso,
+                previousEndDateIso = state.endDateIso,
+                newStartDateIso = safeNewStart,
+                newEndDateIso = newEnd,
+                preservedRulesCount = state.rules.size
+            )
+        }
+    }
+}
 
 object DefaultChallengeRules {
     val list = listOf(

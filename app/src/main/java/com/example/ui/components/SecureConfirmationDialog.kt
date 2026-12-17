@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -73,6 +74,7 @@ fun SecureConfirmationDialog(
     isDestructive: Boolean = true,
     isLoading: Boolean = false,
     icon: ImageVector = Icons.Default.Warning,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -113,13 +115,13 @@ fun SecureConfirmationDialog(
 
     val isPhraseMatching = remember(typedPhrase, requiredConfirmationPhrase) {
         if (requiredConfirmationPhrase == null) true
-        else typedPhrase.trim().equals(requiredConfirmationPhrase.trim(), ignoreCase = true)
+        else ResetSecurityPolicy.isUsernameConfirmed(typedPhrase, requiredConfirmationPhrase)
     }
 
     val isConfirmEnabled = !isLoading && remainingSeconds <= 0 && isPhraseMatching
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!isLoading) onDismiss() },
         icon = {
             Box(
                 contentAlignment = Alignment.Center,
@@ -148,7 +150,11 @@ fun SecureConfirmationDialog(
             )
         },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = message,
                     style = MaterialTheme.typography.bodyMedium,
@@ -185,10 +191,16 @@ fun SecureConfirmationDialog(
                     }
                 }
 
+                if (extraContent != null) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    extraContent()
+                }
+
                 if (requiredConfirmationPhrase != null) {
                     Spacer(modifier = Modifier.height(14.dp))
+                    val displayPhrase = ResetSecurityPolicy.getRequiredConfirmationPhrase(requiredConfirmationPhrase)
                     Text(
-                        text = "Type \"$requiredConfirmationPhrase\" to confirm:",
+                        text = "Type \"$displayPhrase\" to confirm:",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -197,8 +209,18 @@ fun SecureConfirmationDialog(
                     OutlinedTextField(
                         value = typedPhrase,
                         onValueChange = { typedPhrase = it },
-                        placeholder = { Text(requiredConfirmationPhrase) },
+                        placeholder = { Text(displayPhrase) },
                         singleLine = true,
+                        enabled = !isLoading,
+                        trailingIcon = {
+                            if (isPhraseMatching) {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = "Confirmed",
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("secure_confirmation_input")
@@ -226,6 +248,14 @@ fun SecureConfirmationDialog(
                 },
                 modifier = Modifier.testTag("secure_dialog_confirm_btn")
             ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(16.dp),
+                        strokeWidth = 2.dp,
+                        color = if (isDestructive) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Text(
                     text = buttonText,
                     fontWeight = FontWeight.Bold
@@ -235,6 +265,7 @@ fun SecureConfirmationDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                enabled = !isLoading,
                 modifier = Modifier.testTag("secure_dialog_cancel_btn")
             ) {
                 Text(cancelLabel)
@@ -260,6 +291,7 @@ fun LifeSafetyDialog(
     isDestructive: Boolean = true,
     isLoading: Boolean = false,
     icon: ImageVector = Icons.Default.Warning,
+    extraContent: (@Composable ColumnScope.() -> Unit)? = null,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) = SecureConfirmationDialog(
@@ -274,6 +306,7 @@ fun LifeSafetyDialog(
     isDestructive = isDestructive,
     isLoading = isLoading,
     icon = icon,
+    extraContent = extraContent,
     onConfirm = onConfirm,
     onDismiss = onDismiss
 )

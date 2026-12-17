@@ -209,6 +209,7 @@ class LifeRepository(
             shiftDao.deleteAllRotationsForProfile(id)
             shiftDao.deleteAllAssignmentsForProfile(id)
             giveGetDao.deleteAllTransactionsForProfile(id)
+            challengeDao.deleteChallengeForProfile(id)
         }
         return deleted > 0
     }
@@ -1010,21 +1011,25 @@ class LifeRepository(
         return isNewlyCompleted
     }
 
-    // --- 75-Day Challenge Flow ---
-    val challengeStateFlow: Flow<ChallengeState> = challengeDao.getActiveChallengeFlow().map { entity ->
-        if (entity == null) {
-            createDefaultChallengeState()
-        } else {
-            entity.toDomainModel()
+    // --- 75-Day Challenge Flow (Profile-Isolated) ---
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val challengeStateFlow: Flow<ChallengeState> = activeProfileIdFlow.flatMapLatest { profileId ->
+        challengeDao.getChallengeForProfileFlow(profileId).map { entity ->
+            if (entity == null) {
+                createDefaultChallengeState(profileId)
+            } else {
+                entity.toDomainModel()
+            }
         }
     }
 
     private val challengeMutex = Mutex()
 
     suspend fun toggleChallengeRule(ruleId: String, dateIso: String): Boolean = challengeMutex.withLock {
-        var entity = challengeDao.getActiveChallenge()
+        val profileId = getActiveProfileId()
+        var entity = challengeDao.getChallengeForProfile(profileId)
         if (entity == null) {
-            val defaultState = createDefaultChallengeState()
+            val defaultState = createDefaultChallengeState(profileId)
             entity = defaultState.toEntity()
             challengeDao.insertOrUpdateChallenge(entity)
         }
@@ -1066,18 +1071,54 @@ class LifeRepository(
         isNewlyCompleted
     }
 
+    /**
+     * Atomically resets only the 75-Day Challenge progress for [profileId] (or active profile).
+     * Clears daily completion logs, streak, and progress; sets the new Day 1 start date;
+     * and preserves active challenge rules (when [preserveRules] is true), tasks, habits,
+     * projects, and other profiles' challenge data.
+     */
+    suspend fun resetChallenge(
+        newStartDateIso: String,
+        preserveRules: Boolean = true,
+        customRules: List<ChallengeRule>? = null,
+        profileId: Long? = null
+    ): ChallengeState = challengeMutex.withLock {
+        val targetProfileId = profileId ?: getActiveProfileId()
+        val validStartDate = if (DateUtils.isValidIsoDate(newStartDateIso)) {
+            newStartDateIso.trim()
+        } else {
+            DateUtils.todayString()
+        }
+
+        lateinit var savedEntity: ChallengeEntity
+        database.withTransaction {
+            val existing = challengeDao.getChallengeForProfile(targetProfileId)
+            val existingRules = existing?.let { JsonMappers.parseChallengeRules(it.rulesJson) }.orEmpty()
+            val rulesToUse = when {
+                customRules != null -> customRules
+                preserveRules && existingRules.isNotEmpty() -> existingRules
+                else -> DefaultChallengeRules.list
+            }
+            savedEntity = ChallengeEntity(
+                id = targetProfileId,
+                startDateIso = validStartDate,
+                targetDays = existing?.targetDays ?: 75,
+                status = ChallengeStatus.ACTIVE.name,
+                rulesJson = JsonMappers.serializeChallengeRules(rulesToUse),
+                dailyLogsJson = "{}",
+                createdAt = System.currentTimeMillis()
+            )
+            challengeDao.insertOrUpdateChallenge(savedEntity)
+        }
+        savedEntity.toDomainModel()
+    }
+
     suspend fun restartChallenge(newStartDateIso: String, customRules: List<ChallengeRule>? = null) {
-        val rulesToUse = customRules ?: DefaultChallengeRules.list
-        val newEntity = ChallengeEntity(
-            id = 1,
-            startDateIso = newStartDateIso,
-            targetDays = 75,
-            status = "ACTIVE",
-            rulesJson = JsonMappers.serializeChallengeRules(rulesToUse),
-            dailyLogsJson = "{}",
-            createdAt = System.currentTimeMillis()
+        resetChallenge(
+            newStartDateIso = newStartDateIso,
+            preserveRules = customRules == null,
+            customRules = customRules
         )
-        challengeDao.insertOrUpdateChallenge(newEntity)
     }
 
     // --- Water Log Flow ---
@@ -1453,27 +1494,33 @@ class LifeRepository(
         var missedDays = 0
         var currentStreak = 0
 
-        for (i in 0 until daysSinceStart) {
-            val date = DateUtils.addDays(startDateIso, i)
-            val log = logs[date]
-            val allRulesDone = log != null && rules.all { log.completedRuleIds.contains(it.id) }
-            if (allRulesDone) {
-                completedDays++
-                currentStreak++
-            } else {
-                missedDays++
-                currentStreak = 0
+        if (daysSinceStart > 0) {
+            val pastDaysToInspect = minOf(daysSinceStart, targetDays)
+            for (i in 0 until pastDaysToInspect) {
+                val date = DateUtils.addDays(startDateIso, i)
+                val log = logs[date]
+                val allRulesDone = log != null && rules.isNotEmpty() && rules.all { log.completedRuleIds.contains(it.id) }
+                if (allRulesDone) {
+                    completedDays++
+                    currentStreak++
+                } else {
+                    missedDays++
+                    currentStreak = 0
+                }
             }
         }
 
-        val todayLog = logs[todayIso]
-        val todayAllDone = todayLog != null && rules.all { todayLog.completedRuleIds.contains(it.id) }
-        if (todayAllDone) {
-            completedDays++
-            currentStreak++
+        if (daysSinceStart in 0 until targetDays) {
+            val todayLog = logs[todayIso]
+            val todayAllDone = todayLog != null && rules.isNotEmpty() && rules.all { todayLog.completedRuleIds.contains(it.id) }
+            if (todayAllDone) {
+                completedDays++
+                currentStreak++
+            }
         }
 
-        val progress = (completedDays.toFloat() / targetDays.toFloat()).coerceIn(0f, 1f)
+        completedDays = completedDays.coerceIn(0, targetDays)
+        val progress = (completedDays.toFloat() / targetDays.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 
         return ChallengeState(
             id = id,
@@ -1507,10 +1554,10 @@ class LifeRepository(
         )
     }
 
-    private fun createDefaultChallengeState(): ChallengeState {
+    private fun createDefaultChallengeState(profileId: Long = ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID): ChallengeState {
         val todayIso = DateUtils.todayString()
         return ChallengeState(
-            id = 1,
+            id = profileId,
             startDateIso = todayIso,
             targetDays = 75,
             status = ChallengeStatus.ACTIVE,
@@ -1524,11 +1571,13 @@ class LifeRepository(
         )
     }
 
-    // --- Challenge Customization & Presets ---
+    // --- Challenge Customization & Presets (Profile-Isolated) ---
     suspend fun updateChallengeRules(newRules: List<ChallengeRule>, resetProgress: Boolean = false) {
-        val current = challengeDao.getActiveChallenge()?.toDomainModel() ?: createDefaultChallengeState()
+        val profileId = getActiveProfileId()
+        val current = challengeDao.getChallengeForProfile(profileId)?.toDomainModel() ?: createDefaultChallengeState(profileId)
         val updated = if (resetProgress) {
             current.copy(
+                id = profileId,
                 startDateIso = DateUtils.todayString(),
                 rules = newRules,
                 logs = emptyMap(),
@@ -1536,10 +1585,11 @@ class LifeRepository(
                 completedDaysCount = 0,
                 missedDaysCount = 0,
                 progressPercentage = 0f,
-                currentStreak = 0
+                currentStreak = 0,
+                createdAt = System.currentTimeMillis()
             )
         } else {
-            current.copy(rules = newRules)
+            current.copy(id = profileId, rules = newRules)
         }
         challengeDao.insertOrUpdateChallenge(updated.toEntity())
     }
@@ -1550,7 +1600,8 @@ class LifeRepository(
     }
 
     suspend fun addCustomChallengeRule(title: String, emoji: String, description: String) {
-        val current = challengeDao.getActiveChallenge()?.toDomainModel() ?: createDefaultChallengeState()
+        val profileId = getActiveProfileId()
+        val current = challengeDao.getChallengeForProfile(profileId)?.toDomainModel() ?: createDefaultChallengeState(profileId)
         val newRule = ChallengeRule(
             id = "custom_rule_${System.currentTimeMillis()}",
             title = title,
@@ -1558,21 +1609,23 @@ class LifeRepository(
             description = description
         )
         val updatedRules = current.rules + newRule
-        challengeDao.insertOrUpdateChallenge(current.copy(rules = updatedRules).toEntity())
+        challengeDao.insertOrUpdateChallenge(current.copy(id = profileId, rules = updatedRules).toEntity())
     }
 
     suspend fun removeChallengeRule(ruleId: String) {
-        val current = challengeDao.getActiveChallenge()?.toDomainModel() ?: return
+        val profileId = getActiveProfileId()
+        val current = challengeDao.getChallengeForProfile(profileId)?.toDomainModel() ?: return
         val updatedRules = current.rules.filterNot { it.id == ruleId }
-        challengeDao.insertOrUpdateChallenge(current.copy(rules = updatedRules).toEntity())
+        challengeDao.insertOrUpdateChallenge(current.copy(id = profileId, rules = updatedRules).toEntity())
     }
 
     suspend fun editChallengeRule(ruleId: String, title: String, emoji: String, description: String) {
-        val current = challengeDao.getActiveChallenge()?.toDomainModel() ?: return
+        val profileId = getActiveProfileId()
+        val current = challengeDao.getChallengeForProfile(profileId)?.toDomainModel() ?: return
         val updatedRules = current.rules.map {
             if (it.id == ruleId) it.copy(title = title, emoji = emoji.ifBlank { it.emoji }, description = description) else it
         }
-        challengeDao.insertOrUpdateChallenge(current.copy(rules = updatedRules).toEntity())
+        challengeDao.insertOrUpdateChallenge(current.copy(id = profileId, rules = updatedRules).toEntity())
     }
 
     // --- Honeycomb Shortcuts Flow & CRUD ---
@@ -2061,7 +2114,7 @@ class LifeRepository(
         if (goalMetCount >= 5) checkAndUnlockAchievement("HYDRATION_HERO")
 
         // 4. Challenge
-        val challenge = challengeDao.getActiveChallenge()
+        val challenge = challengeDao.getChallengeForProfile(getActiveProfileId())
         if (challenge != null) {
             val logs = JsonMappers.parseChallengeDailyLogs(challenge.dailyLogsJson)
             val rules = JsonMappers.parseChallengeRules(challenge.rulesJson)
@@ -2352,7 +2405,7 @@ class LifeRepository(
                             }
                         }
                         ShortcutType.CHALLENGE_RULE -> {
-                            val activeChallenge = challengeDao.getActiveChallenge()
+                            val activeChallenge = challengeDao.getChallengeForProfile(activeProfileId)
                             val rules = activeChallenge?.let { JsonMappers.parseChallengeRules(it.rulesJson) } ?: emptyList()
                             val matchedRule = rules.find {
                                 it.id == scDef.targetId ||

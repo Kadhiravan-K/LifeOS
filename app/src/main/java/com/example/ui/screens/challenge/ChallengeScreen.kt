@@ -1,6 +1,8 @@
 package com.example.ui.screens.challenge
 
+import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,12 +32,15 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -51,20 +58,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.FilledTonalButton
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.ChallengeState
 import com.example.domain.model.DefaultChallengeRules
 import com.example.ui.components.CustomizeChallengePresetsDialog
 import com.example.ui.components.HeatmapVisibilityEyeButton
-import com.example.ui.components.RestartChallengeDialog
+import com.example.ui.components.ResetChallengeConfirmationDialog
+import com.example.ui.theme.engine.LocalLifeTheme
 import com.example.ui.viewmodel.LifeViewModel
 import com.example.utils.DateUtils
 
@@ -74,10 +85,16 @@ fun ChallengeScreen(
     challenge: ChallengeState,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val lifeTheme = LocalLifeTheme.current
     var showRestartDialog by remember { mutableStateOf(false) }
     var showPresetsDialog by remember { mutableStateOf(false) }
     val showDatesChallenge by viewModel.heatmapShowDatesChallenge.collectAsStateWithLifecycle()
-    var selectedDayNumber by remember(challenge.currentDayNumber) { mutableStateOf(challenge.currentDayNumber) }
+    val activeProfile by viewModel.activeProfileFlow.collectAsStateWithLifecycle()
+    val isResettingChallenge by viewModel.isResettingChallenge.collectAsStateWithLifecycle()
+    var selectedDayNumber by remember(challenge.currentDayNumber, challenge.createdAt, challenge.startDateIso) {
+        mutableStateOf(challenge.currentDayNumber)
+    }
     val todayIso = DateUtils.todayString()
     val selectedDateIso = DateUtils.addDays(challenge.startDateIso, selectedDayNumber - 1)
     val isToday = selectedDateIso == todayIso
@@ -104,7 +121,11 @@ fun ChallengeScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            ) {
                 Text(
                     text = "75-Day Challenge",
                     style = MaterialTheme.typography.headlineMedium,
@@ -118,37 +139,20 @@ fun ChallengeScreen(
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton(
-                    onClick = { showPresetsDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.testTag("customize_challenge_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = "Presets",
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Presets", fontSize = 12.sp)
-                }
-
-                OutlinedButton(
-                    onClick = { showRestartDialog = true },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFDC2626)),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFDC2626).copy(alpha = 0.5f)),
-                    modifier = Modifier.testTag("restart_challenge_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.RestartAlt,
-                        contentDescription = "Restart",
-                        tint = Color(0xFFDC2626),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Restart", fontSize = 12.sp, color = Color(0xFFDC2626), fontWeight = FontWeight.Bold)
-                }
+            FilledTonalButton(
+                onClick = { showPresetsDialog = true },
+                shape = lifeTheme.shapes.buttonShape,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("customize_challenge_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Presets", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
 
@@ -169,7 +173,7 @@ fun ChallengeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
                         Text(
                             text = "DAY ${challenge.currentDayNumber}",
                             fontSize = 32.sp,
@@ -178,6 +182,11 @@ fun ChallengeScreen(
                         )
                         Text(
                             text = "Started: ${DateUtils.formatDisplayDate(challenge.startDateIso)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Target End: ${DateUtils.formatDisplayDate(challenge.endDateIso)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -592,15 +601,35 @@ fun ChallengeScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Dedicated Destructive Challenge Reset Section
+        ChallengeResetSection(
+            challenge = challenge,
+            isResetting = isResettingChallenge,
+            onRequestReset = { showRestartDialog = true }
+        )
+
         Spacer(modifier = Modifier.height(30.dp))
     }
 
     if (showRestartDialog) {
-        RestartChallengeDialog(
-            onDismiss = { showRestartDialog = false },
-            onConfirmRestart = { newStartDateIso ->
-                viewModel.restartChallenge(newStartDateIso)
-                showRestartDialog = false
+        ResetChallengeConfirmationDialog(
+            challengeState = challenge,
+            activeProfileName = activeProfile?.name,
+            isLoading = isResettingChallenge,
+            onDismiss = { if (!isResettingChallenge) showRestartDialog = false },
+            onConfirmReset = { newStartDateIso ->
+                viewModel.resetChallenge(newStartDateIso) { executed ->
+                    showRestartDialog = false
+                    if (executed) {
+                        Toast.makeText(
+                            context,
+                            "75-Day Challenge reset to Day 1",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         )
     }
@@ -616,6 +645,110 @@ fun ChallengeScreen(
             },
             onDismiss = { showPresetsDialog = false }
         )
+    }
+}
+
+/**
+ * Distinct, theme-aware destructive section for resetting the 75-Day Challenge.
+ * Separated from daily checklist controls to prevent accidental progress loss,
+ * and styled with Material 3 error semantics across all six LifeOS themes.
+ */
+@Composable
+private fun ChallengeResetSection(
+    challenge: ChallengeState,
+    isResetting: Boolean,
+    onRequestReset: () -> Unit
+) {
+    val lifeTheme = LocalLifeTheme.current
+    val borderWidth = lifeTheme.shapes.borderWidth.coerceAtLeast(1.dp)
+
+    Card(
+        shape = lifeTheme.shapes.cardShape,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.24f)
+        ),
+        border = BorderStroke(borderWidth, MaterialTheme.colorScheme.error.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("challenge_reset_section")
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.errorContainer)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Challenge Reset",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        text = "Day ${challenge.currentDayNumber} • ${challenge.completedDaysCount} completed • ${challenge.currentStreak}-day streak",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            Text(
+                text = "Clears daily rule logs and restarts your 75-day streak from Day 1 on a new start date. Configured rules, tasks, habits, and earned XP remain safe.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Button(
+                onClick = onRequestReset,
+                enabled = !isResetting,
+                shape = lifeTheme.shapes.buttonShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                    disabledContainerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.45f),
+                    disabledContentColor = MaterialTheme.colorScheme.onError.copy(alpha = 0.7f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = "Reset Challenge. Opens confirmation dialog to clear daily challenge progress and restart from Day 1."
+                    }
+                    .testTag("restart_challenge_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Default.RestartAlt,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = if (isResetting) "Resetting Challenge..." else "Reset Challenge",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }
 
