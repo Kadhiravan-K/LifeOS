@@ -70,6 +70,8 @@ import com.example.domain.model.TaskItem
 import com.example.domain.model.TaskPriority
 import com.example.domain.model.TaskReminderItem
 import com.example.domain.model.TodoistColorPalette
+import com.example.domain.recurrence.DateTriggerRecurrenceConfig
+import com.example.domain.recurrence.RecurrenceEngine
 import com.example.ui.screens.labels.EditLabelBottomSheet
 import com.example.ui.screens.projects.EditProjectBottomSheet
 import com.example.utils.DateUtils
@@ -118,6 +120,9 @@ fun TaskQuickAddSheet(
     var description by remember { mutableStateOf(initialTask?.description ?: "") }
     var dueDateIso by remember { mutableStateOf(initialTask?.dueDateIso ?: today) }
     var deadlineIso by remember { mutableStateOf<String?>(initialTask?.deadlineIso) }
+    var recurrenceConfig by remember(initialTask?.id) {
+        mutableStateOf(initialTask?.let { RecurrenceEngine.toConfig(it) } ?: DateTriggerRecurrenceConfig())
+    }
     var priority by remember { mutableStateOf(initialTask?.priority ?: TaskPriority.P3) }
     var isPriorityManuallySet by remember { mutableStateOf(initialTask?.priority != null && initialTask.priority != TaskPriority.P3) }
     var preservedPriorityBeforeMedicine by remember { mutableStateOf(priority) }
@@ -144,24 +149,27 @@ fun TaskQuickAddSheet(
             listOf(TaskReminderItem(minutesBefore = 0, isEnabled = true))
         } else emptyList()
 
-        return (initialTask ?: TaskItem(
-            title = title.trim(),
-            dueDateIso = dueDateIso,
-            deadlineIso = deadlineIso,
-            durationMinutes = defaultDuration,
-            durationAmount = defaultDuration
-        )).copy(
-            title = title.trim(),
-            emoji = emoji.trim(),
-            description = description.trim(),
-            dueDateIso = dueDateIso,
-            deadlineIso = deadlineIso,
-            priority = if (isPriorityManuallySet) priority else resolveMedicationPriority(isMedicineEnabled, isPriorityManuallySet, initialTask == null, priority, isQuickReminder),
-            projectId = selectedProjectId,
-            labels = selectedLabels,
-            isReminderEnabled = isReminderEnabled,
-            isQuickReminder = isQuickReminder,
-            reminders = reminders
+        return RecurrenceEngine.applyConfig(
+            (initialTask ?: TaskItem(
+                title = title.trim(),
+                dueDateIso = dueDateIso,
+                deadlineIso = deadlineIso,
+                durationMinutes = defaultDuration,
+                durationAmount = defaultDuration
+            )).copy(
+                title = title.trim(),
+                emoji = emoji.trim(),
+                description = description.trim(),
+                dueDateIso = dueDateIso,
+                deadlineIso = deadlineIso,
+                priority = if (isPriorityManuallySet) priority else resolveMedicationPriority(isMedicineEnabled, isPriorityManuallySet, initialTask == null, priority, isQuickReminder),
+                projectId = selectedProjectId,
+                labels = selectedLabels,
+                isReminderEnabled = isReminderEnabled,
+                isQuickReminder = isQuickReminder,
+                reminders = reminders
+            ),
+            recurrenceConfig
         )
     }
 
@@ -655,7 +663,7 @@ fun TaskQuickAddSheet(
         )
     }
 
-    // The shared Material 3 calendar scrolls vertically through months.
+    // The shared calendar scrolls vertically through months with Year Selection & Recurrence Rules.
     if (showDatePicker) {
         LifeDatePickerDialog(
             initialDateIso = dueDateIso,
@@ -669,7 +677,9 @@ fun TaskQuickAddSheet(
                 deadlineIso = updated.endDateIso
                 showDatePicker = false
             },
-            onDismiss = { showDatePicker = false }
+            onDismiss = { showDatePicker = false },
+            recurrenceConfig = recurrenceConfig,
+            onRecurrenceChanged = { recurrenceConfig = it }
         )
     }
 

@@ -131,6 +131,7 @@ import com.example.domain.model.TodoistColorPalette
 import com.example.ui.components.ColorBadge
 import com.example.ui.components.ColorDot
 import com.example.ui.components.DateRangeSelection
+import com.example.domain.recurrence.DateTriggerRecurrenceConfig
 import com.example.ui.components.LifeDateField
 import com.example.ui.components.LifeDateRangeField
 import com.example.ui.components.LifeDurationPicker
@@ -463,23 +464,29 @@ private fun RenderComponentLivePreview(componentId: String) {
 
         "date_trigger_field" -> {
             var sampleDate by remember { mutableStateOf(DateUtils.todayString()) }
+            var singleRecurrence by remember { mutableStateOf(DateTriggerRecurrenceConfig()) }
             var range by remember { mutableStateOf(DateRangeSelection(DateUtils.todayString(), DateUtils.addDays(DateUtils.todayString(), 7))) }
+            var rangeRecurrence by remember { mutableStateOf(DateTriggerRecurrenceConfig()) }
             Column {
-                Text("1. Standard Date Field with Today/Tomorrow Presets:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("1. Standard Date Field with Year Selector & Recurrence:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(8.dp))
                 LifeDateField(
                     selectedDateIso = sampleDate,
                     onDateSelected = { sampleDate = it },
                     label = "Single Due Date",
-                    minDateIso = DateUtils.todayString()
+                    minDateIso = DateUtils.todayString(),
+                    recurrenceConfig = singleRecurrence,
+                    onRecurrenceChanged = { singleRecurrence = it }
                 )
                 Spacer(modifier = Modifier.height(14.dp))
-                Text("2. Date Range Field with Next 7d/30d/Quarterly Presets:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("2. Date Range Field with Dotted Intermediate Indicators & Recurrence:", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(8.dp))
                 LifeDateRangeField(
                     startDateIso = range.startDateIso,
                     endDateIso = range.endDateIso,
-                    onRangeSelected = { range = it }
+                    onRangeSelected = { range = it },
+                    recurrenceConfig = rangeRecurrence,
+                    onRecurrenceChanged = { rangeRecurrence = it }
                 )
             }
         }

@@ -728,6 +728,29 @@ object NotificationHelper {
         cancelTaskAlarm(context, task.id, dateIso)
     }
 
+    /**
+     * Cancels all pending reminders for [task] across [horizonDays] plus its explicit [task.dueDateIso]
+     * so changing recurrence intervals, weekdays, or end dates never leaves stale orphan alarms.
+     */
+    fun cancelTaskRemindersInHorizon(
+        context: Context,
+        task: TaskItem,
+        anchorDateIso: String = DateUtils.todayString(),
+        horizonDays: Int = ReminderScheduler.MAX_HORIZON_DAYS
+    ) {
+        val datesToClear = LinkedHashSet<String>()
+        if (task.dueDateIso.isNotBlank()) {
+            datesToClear += task.dueDateIso
+        }
+        val safeHorizon = horizonDays.coerceIn(1, 30)
+        for (offset in 0 until safeHorizon) {
+            datesToClear += DateUtils.addDays(anchorDateIso, offset)
+        }
+        datesToClear.forEach { d ->
+            cancelAllTaskReminders(context, task, d)
+        }
+    }
+
     private fun taskAlarmUri(taskId: Long, dateIso: String): Uri =
         Uri.Builder()
             .scheme("lifeos")

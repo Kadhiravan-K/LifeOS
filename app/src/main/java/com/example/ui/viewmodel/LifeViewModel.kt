@@ -1783,9 +1783,13 @@ class LifeViewModel(
                 reminderMinutesBefore = reminderMinutesBefore
             )
 
+            val existingTask = if (id > 0L) repository.getTaskById(id) else null
             val savedId = if (id == 0L) {
                 repository.insertTask(task)
             } else {
+                if (existingTask != null) {
+                    NotificationHelper.cancelTaskRemindersInHorizon(getApplication(), existingTask)
+                }
                 repository.updateTask(task)
                 id
             }
@@ -1802,8 +1806,13 @@ class LifeViewModel(
                     quietHoursStartMins = qStart,
                     quietHoursEndMins = qEnd
                 )
+                if (recurrenceType != RecurrenceType.NONE) {
+                    try {
+                        ReminderScheduler.rescheduleAll(getApplication())
+                    } catch (_: Exception) {}
+                }
             } else {
-                NotificationHelper.cancelTaskAlarm(getApplication(), savedId, dueDateIso)
+                NotificationHelper.cancelTaskRemindersInHorizon(getApplication(), fullTask)
             }
             WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
         }
@@ -2356,7 +2365,7 @@ class LifeViewModel(
 
                 try {
                     if (oldTask != null) {
-                        NotificationHelper.cancelAllTaskReminders(getApplication(), oldTask, oldTask.dueDateIso)
+                        NotificationHelper.cancelTaskRemindersInHorizon(getApplication(), oldTask)
                     }
                 } catch (error: Exception) {
                     if (error is kotlinx.coroutines.CancellationException) throw error
@@ -2410,8 +2419,13 @@ class LifeViewModel(
                             .mapNotNull { it.message }
                             .distinct()
                             .forEach(warnings::add)
+                        if (fullTask.recurrenceType != RecurrenceType.NONE ||
+                            (oldTask != null && oldTask.recurrenceType != RecurrenceType.NONE)
+                        ) {
+                            ReminderScheduler.rescheduleAll(getApplication())
+                        }
                     } else {
-                        NotificationHelper.cancelAllTaskReminders(getApplication(), fullTask, fullTask.dueDateIso)
+                        NotificationHelper.cancelTaskRemindersInHorizon(getApplication(), fullTask)
                     }
                 } catch (error: Exception) {
                     if (error is kotlinx.coroutines.CancellationException) throw error

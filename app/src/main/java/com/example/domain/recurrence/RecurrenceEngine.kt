@@ -8,6 +8,27 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 
+/**
+ * Portable recurrence configuration shared across [LifeDatePickerDialog],
+ * [LifeDateRangePickerDialog], task editors, and persistence layers.
+ */
+data class DateTriggerRecurrenceConfig(
+    val recurrenceType: RecurrenceType = RecurrenceType.NONE,
+    val interval: Int = 1,
+    val unit: String = "DAYS",
+    val daysOfWeek: List<String> = emptyList(),
+    val endCondition: String = "NEVER",
+    val endDateIso: String? = null,
+    val count: Int = 1,
+    val windowStartDay: Int? = null,
+    val windowEndDay: Int? = null
+)
+
+data class RecurrenceValidationResult(
+    val isValid: Boolean,
+    val errorMessage: String? = null
+)
+
 object RecurrenceEngine {
 
     /**
@@ -509,7 +530,7 @@ object RecurrenceEngine {
         val results = mutableListOf<String>()
         val start = if (fromDateIso < task.dueDateIso) task.dueDateIso else fromDateIso
         val seenMonths = mutableSetOf<String>()
-        for (i in 0..730) { // Check up to 2 years ahead
+        for (i in 0..1465) { // Check up to 4+ years ahead (supports Feb 29 leap-year intervals)
             val date = DateUtils.addDays(start, i)
             if (isTaskScheduledOnDate(task, date, firstDayOfWeek)) {
                 if (task.recurrenceType == RecurrenceType.MONTHLY_WINDOW) {
@@ -700,6 +721,142 @@ object RecurrenceEngine {
 
         val targetDay = targetDate.dayOfMonth
         return targetDay in effectiveStart..effectiveEnd
+    }
+
+    /**
+     * Normalizes an arbitrary start/end ISO pair so start <= end even if clicked/supplied in reverse order.
+     */
+    fun normalizeDateRange(startIso: String, endIso: String): Pair<String, String> {
+        val parsedStart = parseIsoDate(startIso)
+        val parsedEnd = parseIsoDate(endIso)
+        return when {
+            parsedStart == null && parsedEnd == null -> DateUtils.todayString() to DateUtils.todayString()
+            parsedStart == null && parsedEnd != null -> {
+                val formatted = parsedEnd.format(ISO_FORMATTER)
+                formatted to formatted
+            }
+            parsedStart != null && parsedEnd == null -> {
+                val formatted = parsedStart.format(ISO_FORMATTER)
+                formatted to formatted
+            }
+            parsedStart != null && parsedEnd != null -> {
+                if (parsedEnd.isBefore(parsedStart)) {
+                    parsedEnd.format(ISO_FORMATTER) to parsedStart.format(ISO_FORMATTER)
+                } else {
+                    parsedStart.format(ISO_FORMATTER) to parsedEnd.format(ISO_FORMATTER)
+                }
+            }
+            else -> DateUtils.todayString() to DateUtils.todayString()
+        }
+    }
+
+    fun toConfig(task: TaskItem): DateTriggerRecurrenceConfig {
+        return DateTriggerRecurrenceConfig(
+            recurrenceType = task.recurrenceType,
+            interval = task.recurrenceInterval.coerceAtLeast(1),
+            unit = task.recurrenceUnit.ifBlank { "DAYS" }.uppercase(),
+            daysOfWeek = task.recurrenceDaysOfWeek,
+            endCondition = task.recurrenceEndCondition.ifBlank { "NEVER" }.uppercase(),
+            endDateIso = task.recurrenceEndDateIso,
+            count = task.recurrenceCount.coerceAtLeast(1),
+            windowStartDay = task.recurrenceWindowStartDay,
+            windowEndDay = task.recurrenceWindowEndDay
+        )
+    }
+
+    fun toDraftTask(startDateIso: String, config: DateTriggerRecurrenceConfig): TaskItem {
+        return TaskItem(
+            title = "Draft",
+            dueDateIso = startDateIso,
+            recurrenceType = config.recurrenceType,
+            recurrenceInterval = config.interval.coerceAtLeast(1),
+            recurrenceUnit = config.unit.ifBlank { "DAYS" }.uppercase(),
+            recurrenceDaysOfWeek = config.daysOfWeek,
+            recurrenceEndCondition = config.endCondition.ifBlank { "NEVER" }.uppercase(),
+            recurrenceEndDateIso = if (config.endCondition.equals("ON_DATE", ignoreCase = true)) config.endDateIso else null,
+            recurrenceCount = if (config.endCondition.equals("AFTER_COUNT", ignoreCase = true)) config.count.coerceAtLeast(1) else 1,
+            recurrenceWindowStartDay = config.windowStartDay,
+            recurrenceWindowEndDay = config.windowEndDay
+        )
+    }
+
+    fun applyConfig(task: TaskItem, config: DateTriggerRecurrenceConfig): TaskItem {
+        return task.copy(
+            recurrenceType = config.recurrenceType,
+            recurrenceInterval = config.interval.coerceAtLeast(1),
+            recurrenceUnit = config.unit.ifBlank { "DAYS" }.uppercase(),
+            recurrenceDaysOfWeek = config.daysOfWeek,
+            recurrenceEndCondition = config.endCondition.ifBlank { "NEVER" }.uppercase(),
+            recurrenceEndDateIso = if (config.endCondition.equals("ON_DATE", ignoreCase = true)) config.endDateIso else null,
+            recurrenceCount = if (config.endCondition.equals("AFTER_COUNT", ignoreCase = true)) config.count.coerceAtLeast(1) else 1,
+            recurrenceWindowStartDay = config.windowStartDay,
+            recurrenceWindowEndDay = config.windowEndDay
+        )
+    }
+
+    /**
+     * Validates date constraints and recurrence configuration before persistence/scheduling.
+     */
+    fun validateConfig(
+        startDateIso: String,
+        config: DateTriggerRecurrenceConfig,
+        minDateIso: String? = null,
+        maxDateIso: String? = null
+    ): RecurrenceValidationResult {
+        val parsedStart = parseIsoDate(startDateIso)
+            ?: return RecurrenceValidationResult(false, "Select a valid start date.")
+
+        val parsedMin = minDateIso?.takeIf { it.isNotBlank() }?.let { parseIsoDate(it) }
+        val parsedMax = maxDateIso?.takeIf { it.isNotBlank() }?.let { parseIsoDate(it) }
+        if (parsedMin != null && parsedStart.isBefore(parsedMin)) {
+            return RecurrenceValidationResult(false, "Date cannot be earlier than $minDateIso.")
+        }
+        if (parsedMax != null && parsedStart.isAfter(parsedMax)) {
+            return RecurrenceValidationResult(false, "Date cannot be later than $maxDateIso.")
+        }
+
+        if (config.recurrenceType == RecurrenceType.NONE) {
+            return RecurrenceValidationResult(true)
+        }
+
+        if (config.interval !in 1..999) {
+            return RecurrenceValidationResult(false, "Recurrence interval must be between 1 and 999.")
+        }
+
+        val validWeekdays = DayOfWeek.entries.map { it.name }.toSet()
+        if (config.daysOfWeek.any { it.uppercase() !in validWeekdays }) {
+            return RecurrenceValidationResult(false, "Selected recurrence weekdays are invalid.")
+        }
+
+        val normalizedUnit = config.unit.uppercase()
+        if (config.recurrenceType == RecurrenceType.CUSTOM &&
+            normalizedUnit !in setOf("DAYS", "WEEKS", "MONTHS", "YEARS")
+        ) {
+            return RecurrenceValidationResult(false, "Unsupported custom recurrence unit: ${config.unit}.")
+        }
+
+        when (config.endCondition.uppercase()) {
+            "ON_DATE" -> {
+                val endIso = config.endDateIso?.trim().orEmpty()
+                val parsedEnd = parseIsoDate(endIso)
+                    ?: return RecurrenceValidationResult(false, "Select a valid recurrence end date.")
+                if (parsedEnd.isBefore(parsedStart)) {
+                    return RecurrenceValidationResult(false, "Recurrence end date cannot precede the start date.")
+                }
+                if (parsedMax != null && parsedEnd.isAfter(parsedMax)) {
+                    return RecurrenceValidationResult(false, "Recurrence end date exceeds the maximum allowed date ($maxDateIso).")
+                }
+            }
+            "AFTER_COUNT" -> {
+                if (config.count !in 1..999) {
+                    return RecurrenceValidationResult(false, "Occurrence count must be between 1 and 999.")
+                }
+            }
+            "NEVER" -> Unit
+            else -> return RecurrenceValidationResult(false, "Invalid recurrence end condition.")
+        }
+
+        return RecurrenceValidationResult(true)
     }
 }
 

@@ -118,8 +118,8 @@ LifeTimePickerField(
             name = "Standardized Date Trigger Field",
             category = ComponentCategory.DATE_TIME,
             status = ComponentStatus.EXISTING,
-            description = "Click-to-pick trigger field integrating Material 3 DatePicker with Today, Tomorrow, +3 Days, and Next Week presets, min/max constraints, and ISO-8601 formatting.",
-            whenToUse = "Use for any date selection workflow, including task due dates, challenge start dates, bill due dates, and inventory cycle start dates.",
+            description = "Click-to-pick trigger field integrating top-level Year Selection, leap-year support, dotted-circle intermediate range indicators, optional inline Recurrence Rule selection, quick presets, min/max constraints, and ISO-8601 formatting.",
+            whenToUse = "Use for any date or date-range workflow, including task due dates, recurring events, challenge start dates, bill due dates, and inventory cycle dates.",
             sourceFile = "app/src/main/java/com/example/ui/components/LifeDatePicker.kt",
             composableName = "LifeDateField & LifeDateRangeField",
             parameters = listOf(
@@ -128,7 +128,9 @@ LifeTimePickerField(
                 ComponentParam("label", "String", "Display label above the field"),
                 ComponentParam("minDateIso", "String?", "Optional lower constraint (earlier dates disabled)"),
                 ComponentParam("maxDateIso", "String?", "Optional upper constraint (later dates disabled)"),
-                ComponentParam("isNullable", "Boolean", "Whether date can be cleared back to blank")
+                ComponentParam("isNullable", "Boolean", "Whether date can be cleared back to blank"),
+                ComponentParam("recurrenceConfig", "DateTriggerRecurrenceConfig?", "Optional inline recurrence rule state"),
+                ComponentParam("onRecurrenceChanged", "((DateTriggerRecurrenceConfig) -> Unit)?", "Callback invoked when recurrence changes")
             ),
             usageLocations = listOf("TaskAdvancedEditorSheet", "TaskQuickAddSheet", "ChallengeScreen (ResetChallengeConfirmationDialog)", "SubscriptionEditorSheet", "TrackerEditorSheet"),
             reuseRecommendations = "Replace boilerplate rememberDatePickerState and DatePickerDialog in TrackerEditorSheet with LifeDatePickerField (ChallengeScreen now uses LifeDatePickerField).",

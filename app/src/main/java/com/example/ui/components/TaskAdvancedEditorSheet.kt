@@ -1247,7 +1247,7 @@ fun TaskAdvancedEditorSheet(
         )
     }
 
-    // Vertical Month Scrolling Date Picker Dialog
+    // Vertical Month Scrolling Date Picker Dialog with Year Selection & Recurrence
     if (showDatePicker) {
         LifeDatePickerDialog(
             initialDateIso = dueDateIso,
@@ -1261,7 +1261,29 @@ fun TaskAdvancedEditorSheet(
                 draftDeadlineIso = updated.endDateIso
                 showDatePicker = false
             },
-            onDismiss = { showDatePicker = false }
+            onDismiss = { showDatePicker = false },
+            recurrenceConfig = com.example.domain.recurrence.DateTriggerRecurrenceConfig(
+                recurrenceType = recurrenceType,
+                interval = recurrenceInterval,
+                unit = recurrenceUnit,
+                daysOfWeek = recurrenceDaysOfWeek,
+                endCondition = recurrenceEndCondition,
+                endDateIso = recurrenceEndDateIso,
+                count = recurrenceCount,
+                windowStartDay = recurrenceWindowStartDay,
+                windowEndDay = recurrenceWindowEndDay
+            ),
+            onRecurrenceChanged = { updated ->
+                recurrenceType = updated.recurrenceType
+                recurrenceInterval = updated.interval
+                recurrenceUnit = updated.unit
+                recurrenceDaysOfWeek = updated.daysOfWeek
+                recurrenceEndCondition = updated.endCondition
+                recurrenceEndDateIso = updated.endDateIso
+                recurrenceCount = updated.count
+                updated.windowStartDay?.let { recurrenceWindowStartDay = it }
+                updated.windowEndDay?.let { recurrenceWindowEndDay = it }
+            }
         )
     }
 

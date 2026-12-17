@@ -197,5 +197,27 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`29,258,146` bytes, SHA-256: `02836158115A4EAF4700E8A7FCA12E465C8A34B71E7F6979BC858458E05E77B9`).
 - **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
 
+---
+
+## 9. v4.0.1 Issue 12 — Enhance Standardized Date Trigger
+
+**Branch:** `feat/issue-12-enhance-date-trigger`  
+**Verification Status:** **738/738 unit tests passed across 90 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `compileDebugAndroidTestKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 9.1 Enhancements to Standardized Date Trigger (`LifeDatePicker.kt`)
+- **Top Year Selector**: Added `date_picker_year_selector` (previous/next year steppers + scrollable dropdown over `resolveYearBounds(...)`) at the top of `VerticalMonthCalendar`, updating month grids immediately when year changes and clamping leap-year days safely (`shiftIsoDateToYearClamped`, e.g., `2028-02-29` -> `2029-02-28` / `2100-02-28`).
+- **Dotted Circle Intermediate Range Indicators**: Updated `MonthViewBlock` and `LifeDateRangePickerDialog` so dates strictly between normalized Start and End (`RecurrenceEngine.normalizeDateRange`) render a circular dotted ring (`Canvas` dashed stroke with `StrokeCap.Round`) and distinct Start (`CircleShape` + `primary`) vs End (`RoundedCornerShape(10.dp)` + `secondary` + `primary` border) styles across single-month, multi-month, multi-year, same-day, and reversed selections, compatible with all 6 themes (Light & Dark).
+- **Integrated Inline Recurrence Rule**: Added [`DateTriggerRecurrenceConfig`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/domain/recurrence/RecurrenceEngine.kt) and [`InlineRecurrenceSelectorPanel`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/components/LifeDatePicker.kt) directly inside `LifeDatePickerField`, `LifeDateRangeField`, `LifeDatePickerDialog`, and `LifeDateRangePickerDialog`, supporting Does not repeat, Daily, Weekly (+ weekday pills), Monthly, Yearly, Custom (reusing `CustomRecurrenceDialog`), intervals, end conditions (`NEVER`, `ON_DATE`, `AFTER_COUNT`), and `RecurrenceEngine.validateConfig(...)`.
+
+### 9.2 Settings Showcase, Editors & Reminder Scheduling
+- Wired `recurrenceConfig` & `onRecurrenceChanged` into the Settings `"date_trigger_field"` showcase ([`ComponentDetailSheet.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/screens/manual/ComponentDetailSheet.kt), [`ComponentCatalog.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/screens/manual/ComponentCatalog.kt)), [`TaskQuickAddSheet.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/components/TaskQuickAddSheet.kt), and [`TaskAdvancedEditorSheet.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/components/TaskAdvancedEditorSheet.kt).
+- Added [`NotificationHelper.cancelTaskRemindersInHorizon`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/notifications/NotificationHelper.kt) and wired [`LifeViewModel`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/viewmodel/LifeViewModel.kt) (`saveTask`, `saveTaskItem`) to clear horizon alarms and reschedule via `ReminderScheduler.rescheduleAll(...)` idempotently when recurrence changes.
+
+### 9.3 Regression & Artifacts
+- Added [`EnhancedDateTriggerUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/ui/components/EnhancedDateTriggerUnitTest.kt) covering top year navigation, leap-year clamping, dotted-circle intermediate indicators, same-day & reversed range normalization, multi-month/multi-year spans, all recurrence rules & invalid-config validation, restart persistence, profile isolation, idempotent reminder scheduling, six-theme Light/Dark rendering, and Settings `"date_trigger_field"` showcase verification.
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`28,762,936` bytes, SHA-256: `41A4CD762A0802E99835CDC1C8534057F1F25CF958841B2C9D1E066E4B1AF03B`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
+
 
 
