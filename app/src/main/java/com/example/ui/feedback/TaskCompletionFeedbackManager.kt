@@ -44,12 +44,66 @@ enum class FeedbackSoundType(val displayName: String, val filename: String) {
     }
 }
 
+enum class ProjectSoundPlaybackResult {
+    PLAYED,
+    MUTED_BY_DEVICE,
+    SILENT_CONFIGURED,
+    ASSET_MISSING,
+    DEBOUNCED
+}
+
+data class ProjectSoundOption(
+    val key: String,
+    val displayName: String,
+    val emoji: String,
+    val feedbackSoundType: FeedbackSoundType?
+)
+
+/**
+ * Offline synthesized sound options selectable per Project.
+ * Reuses LifeOS's built-in WAV assets and includes an explicit silent option ("NONE").
+ */
+object ProjectSoundCatalog {
+    const val NO_SOUND_KEY = "NONE"
+
+    val options: List<ProjectSoundOption> = listOf(
+        ProjectSoundOption(NO_SOUND_KEY, "No Sound", "🔇", null),
+        ProjectSoundOption(FeedbackSoundType.TASK.name, "Default Chime", "🎵", FeedbackSoundType.TASK),
+        ProjectSoundOption(FeedbackSoundType.BELL.name, "Tibetan Bell", "🔔", FeedbackSoundType.BELL),
+        ProjectSoundOption(FeedbackSoundType.POP.name, "Crisp Pop", "🫧", FeedbackSoundType.POP),
+        ProjectSoundOption(FeedbackSoundType.RETRO.name, "8-Bit Retro", "👾", FeedbackSoundType.RETRO),
+        ProjectSoundOption(FeedbackSoundType.SUCCESS.name, "Victory Marimba", "🏆", FeedbackSoundType.SUCCESS),
+        ProjectSoundOption(FeedbackSoundType.HARP.name, "Celestial Harp", "🪕", FeedbackSoundType.HARP),
+        ProjectSoundOption(FeedbackSoundType.MILESTONE.name, "Milestone Flourish", "🌟", FeedbackSoundType.MILESTONE),
+        ProjectSoundOption(FeedbackSoundType.LEVEL_UP.name, "Level Up Fanfare", "🎺", FeedbackSoundType.LEVEL_UP),
+        ProjectSoundOption(FeedbackSoundType.ALL_DONE.name, "Celebration Chord", "🎉", FeedbackSoundType.ALL_DONE),
+        ProjectSoundOption(FeedbackSoundType.HABIT.name, "Warm Bell", "🧘", FeedbackSoundType.HABIT),
+        ProjectSoundOption(FeedbackSoundType.WATER.name, "Water Droplet", "💧", FeedbackSoundType.WATER)
+    )
+
+    fun resolveOption(key: String?): ProjectSoundOption {
+        if (key.isNullOrBlank() || key.equals(NO_SOUND_KEY, ignoreCase = true)) {
+            return options.first()
+        }
+        return options.find { it.key.equals(key.trim(), ignoreCase = true) } ?: options.first()
+    }
+
+    fun isSilent(key: String?): Boolean {
+        return key.isNullOrBlank() || key.equals(NO_SOUND_KEY, ignoreCase = true)
+    }
+
+    fun resolvePlaybackType(key: String?): FeedbackSoundType? {
+        if (isSilent(key)) return null
+        return options.find { it.key.equals(key?.trim(), ignoreCase = true) }?.feedbackSoundType
+    }
+}
+
 /**
  * Centralized, reusable task completion feedback system for LifeOS.
  * Provides:
- * 1. 6 unique algorithmic PCM WAV synthesized feedback sounds via SoundPool.
+ * 1. Offline algorithmic PCM WAV synthesized feedback sounds via SoundPool.
  * 2. Subtle, crisp haptic vibration via modern Vibrator APIs or View feedback.
- * 3. Silent mode & audio setting respect with zero network or external dependencies.
+ * 3. Silent mode & stream volume respect with non-overlapping stream management.
  */
 class TaskCompletionFeedbackManager private constructor(private val context: Context) {
 
@@ -57,6 +111,11 @@ class TaskCompletionFeedbackManager private constructor(private val context: Con
     private val soundIds = ConcurrentHashMap<FeedbackSoundType, Int>()
     private val loadedSoundIds = ConcurrentHashMap.newKeySet<Int>()
     private var lastTriggerTimestamp: Long = 0L
+    private var lastStreamId: Int = 0
+    private var lastPreviewTimestamp: Long = 0L
+
+    @Volatile
+    internal var simulatedMissingAssets: Set<FeedbackSoundType> = emptySet()
 
     init {
         initializeAudio()
@@ -122,23 +181,88 @@ class TaskCompletionFeedbackManager private constructor(private val context: Con
 
     private var mediaPlayer: android.media.MediaPlayer? = null
 
+    fun isDeviceAudioMuted(): Boolean {
+        return try {
+            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+            if (audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
+                return true
+            }
+            val musicZero = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+            val systemZero = audioManager.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0
+            val ringZero = audioManager.getStreamVolume(AudioManager.STREAM_RING) == 0
+            musicZero && systemZero && ringZero
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun playSound(type: FeedbackSoundType = FeedbackSoundType.TASK) {
         if (type == FeedbackSoundType.CUSTOM) {
             playCustomAudio()
             return
         }
         try {
-            val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
-            if (audioManager != null && audioManager.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
+            if (isDeviceAudioMuted()) {
+                return
+            }
+            if (type in simulatedMissingAssets) {
                 return
             }
 
             val soundId = soundIds[type] ?: return
             if (loadedSoundIds.contains(soundId)) {
-                soundPool?.play(soundId, 0.85f, 0.85f, 1, 0, 1.0f)
+                if (lastStreamId != 0) {
+                    soundPool?.stop(lastStreamId)
+                }
+                lastStreamId = soundPool?.play(soundId, 0.85f, 0.85f, 1, 0, 1.0f) ?: 0
             }
         } catch (_: Exception) {
             // Audio playback error handled gracefully
+        }
+    }
+
+    /**
+     * Plays a configured project sound safely on explicit preview or project events.
+     * Enforces silent ("NONE") choices, device mute/volume, non-overlapping stream playback,
+     * debounce, and missing-asset resilience.
+     */
+    fun playProjectSound(soundEffectKey: String?, debounceMs: Long = 150L): ProjectSoundPlaybackResult {
+        if (ProjectSoundCatalog.isSilent(soundEffectKey)) {
+            return ProjectSoundPlaybackResult.SILENT_CONFIGURED
+        }
+        val type = ProjectSoundCatalog.resolvePlaybackType(soundEffectKey)
+            ?: return ProjectSoundPlaybackResult.ASSET_MISSING
+
+        if (isDeviceAudioMuted()) {
+            return ProjectSoundPlaybackResult.MUTED_BY_DEVICE
+        }
+
+        val now = System.currentTimeMillis()
+        if (debounceMs > 0L && now - lastPreviewTimestamp < debounceMs) {
+            return ProjectSoundPlaybackResult.DEBOUNCED
+        }
+        lastPreviewTimestamp = now
+
+        if (type in simulatedMissingAssets) {
+            return ProjectSoundPlaybackResult.ASSET_MISSING
+        }
+
+        val file = getOrCreateWavFile(context, type)
+        if (!file.exists() || file.length() == 0L) {
+            return ProjectSoundPlaybackResult.ASSET_MISSING
+        }
+
+        return try {
+            if (lastStreamId != 0) {
+                soundPool?.stop(lastStreamId)
+            }
+            val soundId = soundIds[type] ?: return ProjectSoundPlaybackResult.ASSET_MISSING
+            if (loadedSoundIds.contains(soundId)) {
+                lastStreamId = soundPool?.play(soundId, 0.85f, 0.85f, 1, 0, 1.0f) ?: 0
+            }
+            ProjectSoundPlaybackResult.PLAYED
+        } catch (_: Exception) {
+            ProjectSoundPlaybackResult.ASSET_MISSING
         }
     }
 

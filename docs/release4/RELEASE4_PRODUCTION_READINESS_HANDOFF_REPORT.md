@@ -153,4 +153,26 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,726,464` bytes, SHA-256: `6390537BCABC02D7769ED08D8BBFF5236D53A117D0F0AA15BFCFB07B4FA78D2E`).
 - **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
 
+---
+
+## 7. v4.0.1 Issue 09 — New Project Sound Effects & Footer Navigation Redesign
+
+**Branch:** `feat/issue-09-project-sounds-footer-nav`  
+**Verification Status:** **721/721 unit tests passed across 88 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `compileDebugAndroidTestKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 7.1 Project Sound Effects Architecture
+- **Persistence & Migration**: Added `soundEffect: String? = null` to [`ProjectEntity`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/local/entities/Phase3Entities.kt) and `ProjectItem`, bumped `AppDatabase` to version `23` via non-destructive `MIGRATION_22_23` (schema `23.json`), and added `soundEffect` serialization to `DataExportImportManager` and `LifeRepository`.
+- **Sound Selection & Safe Playback**: Added [`ProjectSoundCatalog`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/feedback/TaskCompletionFeedbackManager.kt) reusing LifeOS's offline synthesized WAV sounds alongside an explicit `"NONE"` ("No Sound") choice. Hardened `TaskCompletionFeedbackManager.playProjectSound(...)` to check ringer mode and device stream volumes (`isDeviceAudioMuted()`), stop prior overlapping streams (`lastStreamId`), enforce debounce protection, and handle missing assets cleanly without throwing.
+- **UI & Event Wiring**: Added non-overlapping sound selection pills + dedicated preview buttons to `EditProjectBottomSheet` with sticky top-bar Save actions, read-only sound badge on `ProjectDetailDialog`, and completion playback in `LifeViewModel` (`toggleTaskCompletion` and `updateWorkspaceItem` `"DONE"` transitions), with zero playback during ordinary navigation or recomposition.
+
+### 7.2 Footer Navigation Redesign
+- Replaced the standalone `"New Project"` button in `QuickAddMenuSheet` with [`ProjectFooterNavigationBar`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/navigation/QuickAddMenuSheet.kt) containing **Settings**, **Organization**, **Project Manager**, and **Plus (`+`) New Project**.
+- Extended `NavigationStateManager` and `SettingsScreen` (`requestedSubpage`, `subpageRequestTrigger`) so footer items deep-link directly into existing `SettingsSubpage.HUB`, `SettingsSubpage.ORGANIZATION`, and `SettingsSubpage.PROJECTS_LABELS` (`ProjectsLabelsManagerScreen`) with accurate selected/unselected visual states and 6-theme Light/Dark compatibility, while the `+` action opens the unified `EditProjectBottomSheet` flow in `MainScreen`.
+
+### 7.3 Regression & Artifacts
+- Added [`ProjectSoundAndFooterNavigationUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/ui/screens/projects/ProjectSoundAndFooterNavigationUnitTest.kt) verifying per-project sound persistence/editing/restart, backup restore, `MIGRATION_22_23`, mute/volume/missing-asset/debounce safety, zero auto-play on recomposition, Compose preview/selection UI, and redesigned footer navigation states across all six themes.
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,729,435` bytes, SHA-256: `F4AF81D393DE1AEF9C25216DC3FE3F83563A7D6CFB682D3ED5CCDDE27C0A4308`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
+
 

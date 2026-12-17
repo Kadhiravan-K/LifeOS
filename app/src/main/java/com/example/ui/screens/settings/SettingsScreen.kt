@@ -245,10 +245,17 @@ fun SettingsScreen(
     onNavigateToGamification: () -> Unit = {},
     onNavigateToMedication: () -> Unit = {},
     resetTrigger: Int = 0,
+    requestedSubpage: SettingsSubpage? = null,
+    subpageRequestTrigger: Int = 0,
+    onSubpageChanged: (SettingsSubpage) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var currentSubpage by remember { mutableStateOf(SettingsSubpage.HUB) }
+    var currentSubpage by remember {
+        mutableStateOf(
+            if (subpageRequestTrigger > 0 && requestedSubpage != null) requestedSubpage else SettingsSubpage.HUB
+        )
+    }
     var searchQuery by remember { mutableStateOf("") }
     val isLifetimePremiumActive by viewModel.isLifetimePremiumActive.collectAsStateWithLifecycle()
     val activeProfile by viewModel.activeProfileFlow.collectAsStateWithLifecycle()
@@ -259,6 +266,17 @@ fun SettingsScreen(
         if (resetTrigger > 0) {
             currentSubpage = SettingsSubpage.HUB
         }
+    }
+
+    // Direct navigation from Footer / External deep links
+    LaunchedEffect(subpageRequestTrigger) {
+        if (subpageRequestTrigger > 0 && requestedSubpage != null) {
+            currentSubpage = requestedSubpage
+        }
+    }
+
+    LaunchedEffect(currentSubpage) {
+        onSubpageChanged(currentSubpage)
     }
 
     // Intercept Back button when inside any subpage

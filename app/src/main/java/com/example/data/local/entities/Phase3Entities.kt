@@ -23,6 +23,7 @@ data class ProjectEntity(
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
     val orderIndex: Int = 0,
+    val soundEffect: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -43,6 +44,7 @@ data class LabelEntity(
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
     val orderIndex: Int = 0,
+    val soundEffect: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )

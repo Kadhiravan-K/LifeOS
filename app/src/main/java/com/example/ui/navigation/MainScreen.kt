@@ -41,7 +41,9 @@ import com.example.ui.screens.gamification.GamificationScreen
 import com.example.ui.screens.habits.HabitsScreen
 import com.example.ui.screens.medication.MedicationScreen
 import com.example.ui.screens.planning.PlanningScreen
+import com.example.ui.screens.projects.EditProjectBottomSheet
 import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.settings.SettingsSubpage
 import com.example.ui.screens.tasks.TasksScreen
 import com.example.ui.theme.engine.ThemeId
 import com.example.ui.viewmodel.LifeViewModel
@@ -61,8 +63,7 @@ fun MainScreen(
     var showTaskAdvancedEditorSheet by rememberSaveable { mutableStateOf(false) }
     var taskDraftForAdvancedEditor by remember { mutableStateOf<TaskItem?>(null) }
     var showCreateHabitModal by rememberSaveable { mutableStateOf(false) }
-    var showCreateProjectDialog by rememberSaveable { mutableStateOf(false) }
-    var newProjectName by rememberSaveable { mutableStateOf("") }
+    var showCreateProjectSheet by rememberSaveable { mutableStateOf(false) }
 
     val previewThemeId by viewModel.previewThemeId.collectAsStateWithLifecycle()
     val activeThemeDef by viewModel.activeThemeDefinition.collectAsStateWithLifecycle()
@@ -320,6 +321,9 @@ fun MainScreen(
                                 firstDayOfWeek = firstDayOfWeek,
                                 defaultDuration = defaultDuration,
                                 resetTrigger = navManager.settingsResetTrigger,
+                                requestedSubpage = navManager.requestedSettingsSubpage,
+                                subpageRequestTrigger = navManager.settingsSubpageRequestTrigger,
+                                onSubpageChanged = { navManager.currentSettingsSubpage = it },
                                 onNavigateToThemeGallery = { navManager.navigateTo(NavigationItem.THEMES) },
                                 onNavigateToPlanning = { navManager.navigateTo(NavigationItem.PLANNING) },
                                 onNavigateToGamification = { navManager.navigateTo(NavigationItem.GAMIFICATION) },
@@ -350,7 +354,7 @@ fun MainScreen(
             },
             onAddProject = {
                 showQuickAddMenuSheet = false
-                showCreateProjectDialog = true
+                showCreateProjectSheet = true
             },
             onAddMedication = {
                 showQuickAddMenuSheet = false
@@ -363,7 +367,21 @@ fun MainScreen(
             onNavigateToShifts = {
                 showQuickAddMenuSheet = false
                 navManager.navigateTo(NavigationItem.SHIFTS)
-            }
+            },
+            onOpenSettings = {
+                showQuickAddMenuSheet = false
+                navManager.navigateToSettingsSubpage(SettingsSubpage.HUB)
+            },
+            onOpenOrganization = {
+                showQuickAddMenuSheet = false
+                navManager.navigateToSettingsSubpage(SettingsSubpage.ORGANIZATION)
+            },
+            onOpenProjectManager = {
+                showQuickAddMenuSheet = false
+                navManager.navigateToSettingsSubpage(SettingsSubpage.PROJECTS_LABELS)
+            },
+            currentDestination = currentItem,
+            currentSettingsSubpage = navManager.currentSettingsSubpage
         )
     }
 
@@ -450,49 +468,33 @@ fun MainScreen(
         )
     }
 
-    // Create Project Dialog
-    if (showCreateProjectDialog) {
-        AlertDialog(
-            onDismissRequest = { showCreateProjectDialog = false },
-            title = { Text("New Project") },
-            text = {
-                OutlinedTextField(
-                    value = newProjectName,
-                    onValueChange = { newProjectName = it },
-                    label = { Text("Project Name") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().testTag("quick_add_project_name_input")
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (newProjectName.isNotBlank()) {
-                            viewModel.insertProject(
-                                ProjectItem(
-                                    name = newProjectName.trim(),
-                                    colorId = "blue"
-                                )
-                            ) {
-                                newProjectName = ""
-                                showCreateProjectDialog = false
-                            }
-                        }
-                    },
-                    enabled = newProjectName.isNotBlank(),
-                    modifier = Modifier.testTag("quick_add_project_confirm")
+    // Create Project Bottom Sheet (Unified New Project flow with Sound Effect selection)
+    if (showCreateProjectSheet) {
+        EditProjectBottomSheet(
+            project = null,
+            colorOrderingMode = colorOrderingMode,
+            colorUsageCounts = colorUsageCounts,
+            colorCustomOrder = colorCustomOrder,
+            onSave = { name, description, emoji, colorId, isFavorite, soundEffect ->
+                viewModel.insertProject(
+                    ProjectItem(
+                        name = name,
+                        description = description,
+                        emoji = emoji,
+                        colorId = colorId,
+                        isFavorite = isFavorite,
+                        soundEffect = soundEffect
+                    )
                 ) {
-                    Text("Create")
+                    showCreateProjectSheet = false
                 }
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    newProjectName = ""
-                    showCreateProjectDialog = false
-                }) {
-                    Text("Cancel")
-                }
-            }
+            onPreviewSound = { viewModel.previewProjectSound(it) },
+            onColorUsed = { viewModel.recordColorUsage(it) },
+            onModeChanged = { viewModel.setColorOrderingMode(it) },
+            onSaveCustomOrder = { viewModel.saveCustomColorOrder(it) },
+            onResetCustomOrder = { viewModel.resetCustomColorOrder() },
+            onDismiss = { showCreateProjectSheet = false }
         )
     }
 }

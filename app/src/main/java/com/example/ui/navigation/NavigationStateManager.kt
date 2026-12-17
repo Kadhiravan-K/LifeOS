@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.example.ui.screens.settings.SettingsSubpage
 
 /**
  * Centralized, production-grade navigation state manager for LifeOS.
@@ -32,7 +33,28 @@ class NavigationStateManager(
     var settingsResetTrigger by mutableIntStateOf(0)
         private set
 
+    var requestedSettingsSubpage by mutableStateOf(SettingsSubpage.HUB)
+        private set
+
+    var settingsSubpageRequestTrigger by mutableIntStateOf(0)
+        private set
+
+    var currentSettingsSubpage by mutableStateOf(SettingsSubpage.HUB)
+
+    fun navigateToSettingsSubpage(subpage: SettingsSubpage) {
+        requestedSettingsSubpage = subpage
+        currentSettingsSubpage = subpage
+        settingsSubpageRequestTrigger++
+        if (currentDestination != NavigationItem.SETTINGS) {
+            backStack.add(NavigationItem.SETTINGS)
+        }
+    }
+
     fun navigateTo(item: NavigationItem) {
+        if (item == NavigationItem.SETTINGS) {
+            currentSettingsSubpage = SettingsSubpage.HUB
+            requestedSettingsSubpage = SettingsSubpage.HUB
+        }
         if (currentDestination != item) {
             backStack.add(item)
         }
@@ -42,6 +64,8 @@ class NavigationStateManager(
         if (currentDestination == item) {
             // Tab reselection: reset nested screens to root (e.g. Settings back to HUB)
             if (item == NavigationItem.SETTINGS) {
+                currentSettingsSubpage = SettingsSubpage.HUB
+                requestedSettingsSubpage = SettingsSubpage.HUB
                 settingsResetTrigger++
             }
             // Pop any sub-destinations that were on top of this tab
@@ -51,6 +75,10 @@ class NavigationStateManager(
         } else {
             // Material 3 bottom navigation pattern:
             // Home is the root of the app.
+            if (item == NavigationItem.SETTINGS) {
+                currentSettingsSubpage = SettingsSubpage.HUB
+                requestedSettingsSubpage = SettingsSubpage.HUB
+            }
             if (item == NavigationItem.HOME) {
                 backStack.clear()
                 backStack.add(NavigationItem.HOME)

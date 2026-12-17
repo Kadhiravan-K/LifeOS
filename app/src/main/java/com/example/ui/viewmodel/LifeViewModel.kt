@@ -1037,6 +1037,42 @@ class LifeViewModel(
         }
     }
 
+    fun previewProjectSound(soundEffectKey: String?): com.example.ui.feedback.ProjectSoundPlaybackResult {
+        return com.example.ui.feedback.TaskCompletionFeedbackManager
+            .getInstance(getApplication())
+            .playProjectSound(soundEffectKey)
+    }
+
+    /**
+     * Resolves whether a completion sound should play for [project] and which sound type to use.
+     * - Explicitly configured silent project ("NONE") mutes completion sound for that project.
+     * - Explicitly configured project sound overrides the global completion sound.
+     * - Unconfigured project sound (null) preserves global app completion sound rules.
+     */
+    internal fun resolveProjectCompletionFeedback(
+        globalSoundEnabled: Boolean,
+        globalSoundType: FeedbackSoundType,
+        project: ProjectItem?,
+        allDone: Boolean = false
+    ): Pair<Boolean, FeedbackSoundType> {
+        if (!globalSoundEnabled) {
+            return false to globalSoundType
+        }
+        val configuredKey = project?.soundEffect
+        if (configuredKey != null) {
+            if (com.example.ui.feedback.ProjectSoundCatalog.isSilent(configuredKey)) {
+                return false to globalSoundType
+            }
+            val resolvedType = com.example.ui.feedback.ProjectSoundCatalog.resolvePlaybackType(configuredKey)
+            return if (resolvedType != null) {
+                true to resolvedType
+            } else {
+                false to globalSoundType
+            }
+        }
+        return true to (if (allDone) FeedbackSoundType.ALL_DONE else globalSoundType)
+    }
+
     fun playPreviewSound(type: FeedbackSoundType) {
         if (type == FeedbackSoundType.CUSTOM) {
             val uriStr = customSoundUriFlow.value
@@ -1671,14 +1707,25 @@ class LifeViewModel(
         viewModelScope.launch {
             val newlyCompleted = repository.toggleTaskCompletion(taskId, dateIso)
             if (newlyCompleted == true) {
+                val completedTask = allTasks.value.find { it.id == taskId }
+                    ?: todayTasks.value.find { it.id == taskId }
+                val project = completedTask?.projectId?.let { pid ->
+                    allProjects.value.find { it.id == pid } ?: repository.getProjectById(pid)
+                }
                 val currentTodayTasks = todayTasks.value
                 val allDone = currentTodayTasks.isNotEmpty() && currentTodayTasks.all {
                     it.isCompletedForDate || it.isOneTimeCompleted || it.completedDates.contains(dateIso)
                 }
+                val (shouldPlaySound, soundToPlay) = resolveProjectCompletionFeedback(
+                    globalSoundEnabled = completionSoundEnabled.value,
+                    globalSoundType = completionSoundTypeFlow.value,
+                    project = project,
+                    allDone = allDone
+                )
                 com.example.ui.feedback.TaskCompletionFeedbackManager.getInstance(getApplication()).triggerCompletionFeedback(
-                    soundEnabled = completionSoundEnabled.value,
+                    soundEnabled = shouldPlaySound,
                     vibrationEnabled = completionVibrationEnabled.value,
-                    soundType = if (allDone) FeedbackSoundType.ALL_DONE else completionSoundTypeFlow.value
+                    soundType = soundToPlay
                 )
             }
             WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
@@ -2013,7 +2060,26 @@ class LifeViewModel(
 
     fun updateWorkspaceItem(item: ProjectWorkspaceItem) {
         viewModelScope.launch {
+            val existingStatus = repository.getWorkspaceItemsForProject(item.projectId)
+                .find { it.id == item.id }
+                ?.status
+            val becameDone = item.status == "DONE" && existingStatus != "DONE"
             repository.updateWorkspaceItem(item)
+            if (becameDone) {
+                val project = allProjects.value.find { it.id == item.projectId }
+                    ?: repository.getProjectById(item.projectId)
+                val (shouldPlaySound, soundToPlay) = resolveProjectCompletionFeedback(
+                    globalSoundEnabled = completionSoundEnabled.value,
+                    globalSoundType = completionSoundTypeFlow.value,
+                    project = project,
+                    allDone = false
+                )
+                com.example.ui.feedback.TaskCompletionFeedbackManager.getInstance(getApplication()).triggerCompletionFeedback(
+                    soundEnabled = shouldPlaySound,
+                    vibrationEnabled = completionVibrationEnabled.value,
+                    soundType = soundToPlay
+                )
+            }
         }
     }
 

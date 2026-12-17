@@ -761,6 +761,10 @@ class LifeRepository(
         projectDao.updateProject(project.toEntity())
     }
 
+    suspend fun getProjectById(projectId: Long): ProjectItem? {
+        return projectDao.getProjectById(projectId)?.toDomainModel()
+    }
+
     suspend fun setProjectArchived(projectId: Long, isArchived: Boolean) {
         projectDao.setProjectArchived(projectId, isArchived)
     }
@@ -1349,6 +1353,7 @@ class LifeRepository(
             isFavorite = isFavorite,
             isArchived = isArchived,
             orderIndex = orderIndex,
+            soundEffect = soundEffect,
             taskCount = taskCount,
             completedCount = completedCount,
             createdAt = createdAt,
@@ -1367,6 +1372,7 @@ class LifeRepository(
             isFavorite = isFavorite,
             isArchived = isArchived,
             orderIndex = orderIndex,
+            soundEffect = soundEffect,
             createdAt = createdAt,
             updatedAt = System.currentTimeMillis()
         )

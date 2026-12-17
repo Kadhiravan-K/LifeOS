@@ -354,7 +354,7 @@ fun ProjectsLabelsManagerScreen(
             colorOrderingMode = colorOrderingMode,
             colorUsageCounts = colorUsageCounts,
             colorCustomOrder = colorCustomOrder,
-            onSave = { name, desc, emoji, colorId, isFav ->
+            onSave = { name, desc, emoji, colorId, isFav, soundEffect ->
                 val existing = projectToEdit
                 if (existing == null) {
                     viewModel.insertProject(
@@ -363,7 +363,8 @@ fun ProjectsLabelsManagerScreen(
                             description = desc,
                             emoji = emoji,
                             colorId = colorId,
-                            isFavorite = isFav
+                            isFavorite = isFav,
+                            soundEffect = soundEffect
                         )
                     )
                 } else {
@@ -373,11 +374,13 @@ fun ProjectsLabelsManagerScreen(
                             description = desc,
                             emoji = emoji,
                             colorId = colorId,
-                            isFavorite = isFav
+                            isFavorite = isFav,
+                            soundEffect = soundEffect
                         )
                     )
                 }
             },
+            onPreviewSound = { viewModel.previewProjectSound(it) },
             onColorUsed = { colorId -> viewModel.recordColorUsage(colorId) },
             onModeChanged = { mode -> viewModel.setColorOrderingMode(mode) },
             onSaveCustomOrder = { order -> viewModel.saveCustomColorOrder(order) },

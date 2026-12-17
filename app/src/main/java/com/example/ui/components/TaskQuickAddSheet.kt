@@ -680,13 +680,14 @@ fun TaskQuickAddSheet(
             colorOrderingMode = colorOrderingMode,
             colorUsageCounts = colorUsageCounts,
             colorCustomOrder = colorCustomOrder,
-            onSave = { name, desc, projEmoji, colorId, isFav ->
+            onSave = { name, desc, projEmoji, colorId, isFav, soundEffect ->
                 val newProject = ProjectItem(
                     name = name,
                     description = desc,
                     emoji = projEmoji,
                     colorId = colorId,
-                    isFavorite = isFav
+                    isFavorite = isFav,
+                    soundEffect = soundEffect
                 )
                 onCreateProject(newProject) { newId ->
                     selectedProjectId = newId

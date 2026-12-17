@@ -329,6 +329,7 @@ object DataExportImportManager {
                 put("isArchived", p.isArchived)
                 put("orderIndex", p.orderIndex)
                 put("profileId", p.profileId)
+                put("soundEffect", p.soundEffect ?: JSONObject.NULL)
                 put("createdAt", p.createdAt)
             })
         }
@@ -1349,6 +1350,7 @@ object DataExportImportManager {
                             isArchived = obj.optBoolean("isArchived", false),
                             orderIndex = obj.optInt("orderIndex", 0),
                             profileId = obj.optLong("profileId", 1L),
+                            soundEffect = if (obj.isNull("soundEffect")) null else obj.optString("soundEffect").takeIf { it.isNotBlank() },
                             createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                         ))
                     }

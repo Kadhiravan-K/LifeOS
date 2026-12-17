@@ -220,6 +220,15 @@ fun ProjectDetailDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+
+                        val soundOption = com.example.ui.feedback.ProjectSoundCatalog.resolveOption(project.soundEffect)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Sound: ${soundOption.emoji} ${soundOption.displayName}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("project_detail_sound_label")
+                        )
                     }
                 }
             }

@@ -825,19 +825,21 @@ fun TasksScreen(
             colorOrderingMode = colorOrderingMode,
             colorUsageCounts = colorUsageCounts,
             colorCustomOrder = colorCustomOrder,
-            onSave = { name, description, emoji, colorId, isFavorite ->
+            onSave = { name, description, emoji, colorId, isFavorite, soundEffect ->
                 val p = projectToEdit?.copy(
                     name = name,
                     description = description,
                     emoji = emoji,
                     colorId = colorId,
-                    isFavorite = isFavorite
+                    isFavorite = isFavorite,
+                    soundEffect = soundEffect
                 ) ?: ProjectItem(
                     name = name,
                     description = description,
                     emoji = emoji,
                     colorId = colorId,
-                    isFavorite = isFavorite
+                    isFavorite = isFavorite,
+                    soundEffect = soundEffect
                 )
                 if (projectToEdit == null) {
                     viewModel.insertProject(p)
@@ -847,6 +849,7 @@ fun TasksScreen(
                 showEditProjectSheet = false
                 projectToEdit = null
             },
+            onPreviewSound = { viewModel.previewProjectSound(it) },
             onColorUsed = { colorId -> viewModel.recordColorUsage(colorId) },
             onModeChanged = { mode -> viewModel.setColorOrderingMode(mode) },
             onSaveCustomOrder = { order -> viewModel.saveCustomColorOrder(order) },

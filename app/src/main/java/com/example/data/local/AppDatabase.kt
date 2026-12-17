@@ -1358,6 +1358,16 @@ val MIGRATION_21_22 = object : Migration(21, 22) {
     }
 }
 
+/**
+ * Migration 22 -> 23:
+ * Add per-project `soundEffect` configuration column to `projects` table.
+ */
+val MIGRATION_22_23 = object : Migration(22, 23) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `projects` ADD COLUMN `soundEffect` TEXT")
+    }
+}
+
 @Database(
     entities = [
         ProfileEntity::class,
@@ -1406,7 +1416,7 @@ val MIGRATION_21_22 = object : Migration(21, 22) {
         com.example.data.local.entities.ShiftAssignmentEntity::class,
         com.example.data.local.entities.GiveGetTransactionEntity::class
     ],
-    version = 22,
+    version = 23,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1482,7 +1492,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_18_19,
                         MIGRATION_19_20,
                         MIGRATION_20_21,
-                        MIGRATION_21_22
+                        MIGRATION_21_22,
+                        MIGRATION_22_23
                     )
                     .build()
                 INSTANCE = instance

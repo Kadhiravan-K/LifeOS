@@ -102,6 +102,7 @@ data class ProjectItem(
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
     val orderIndex: Int = 0,
+    val soundEffect: String? = null,
     val taskCount: Int = 0,
     val completedCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
@@ -119,6 +120,7 @@ data class LabelItem(
     val isFavorite: Boolean = false,
     val isArchived: Boolean = false,
     val orderIndex: Int = 0,
+    val soundEffect: String? = null,
     val taskCount: Int = 0,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
