@@ -88,6 +88,15 @@ interface PlanDao {
     @Query("DELETE FROM plans WHERE profileId = :profileId")
     suspend fun deleteAllPlansForProfile(profileId: Long)
 
+    @Query("DELETE FROM plan_milestones WHERE planId IN (SELECT id FROM plans WHERE profileId = :profileId)")
+    suspend fun deleteAllMilestonesForProfile(profileId: Long)
+
+    @Query("DELETE FROM plan_task_cross_refs WHERE planId IN (SELECT id FROM plans WHERE profileId = :profileId)")
+    suspend fun deleteAllPlanTaskCrossRefsForProfile(profileId: Long)
+
+    @Query("DELETE FROM plan_task_cross_refs WHERE taskId IN (SELECT id FROM tasks WHERE profileId = :profileId)")
+    suspend fun deleteAllPlanTaskCrossRefsForProfileTasks(profileId: Long)
+
     @Query("DELETE FROM plans")
     suspend fun deleteAllPlans()
 

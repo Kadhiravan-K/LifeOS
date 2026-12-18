@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,9 +48,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.example.domain.reset.ResetCategory
 import com.example.domain.reset.ResetSecurityPolicy
 import kotlinx.coroutines.delay
@@ -121,7 +123,16 @@ fun SecureConfirmationDialog(
     val isConfirmEnabled = !isLoading && remainingSeconds <= 0 && isPhraseMatching
 
     AlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
+        onDismissRequest = {
+            if (!isLoading) {
+                typedPhrase = ""
+                onDismiss()
+            }
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !isLoading,
+            dismissOnClickOutside = !isLoading
+        ),
         icon = {
             Box(
                 contentAlignment = Alignment.Center,
@@ -325,13 +336,15 @@ fun ResetDataConfirmationDialog(
     countdownSeconds: Int = 0,
     enableHapticWarning: Boolean = true,
     onConfirmReset: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onNavigateToProfileSettings: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
+    val hasProfileUsername = !profileName.isNullOrBlank()
     val requiredPhrase = remember(profileName) {
         ResetSecurityPolicy.getRequiredConfirmationPhrase(profileName)
     }
-    var typedUsername by remember { mutableStateOf("") }
+    var typedUsername by remember(profileName) { mutableStateOf("") }
     var remainingSeconds by remember(countdownSeconds) { mutableIntStateOf(countdownSeconds) }
 
     LaunchedEffect(Unit) {
@@ -369,7 +382,16 @@ fun ResetDataConfirmationDialog(
     val isButtonEnabled = isConfirmed && !isLoading && remainingSeconds <= 0
 
     AlertDialog(
-        onDismissRequest = { if (!isLoading) onDismiss() },
+        onDismissRequest = {
+            if (!isLoading) {
+                typedUsername = ""
+                onDismiss()
+            }
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !isLoading,
+            dismissOnClickOutside = !isLoading
+        ),
         icon = {
             Box(
                 contentAlignment = Alignment.Center,
@@ -470,15 +492,9 @@ fun ResetDataConfirmationDialog(
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
                     shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 130.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .padding(8.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
+                    Column(modifier = Modifier.padding(8.dp)) {
                         selectedCategories.forEach { category ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -498,9 +514,46 @@ fun ResetDataConfirmationDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                // Missing Username Resolution Banner
+                if (!hasProfileUsername) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("reset_missing_username_notice")
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(
+                                text = "This profile does not have a username configured. Type \"CONFIRM\" to verify the reset, or open Profile Settings to set a profile username first.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            if (onNavigateToProfileSettings != null) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                TextButton(
+                                    onClick = {
+                                        typedUsername = ""
+                                        onNavigateToProfileSettings()
+                                    },
+                                    enabled = !isLoading,
+                                    modifier = Modifier.testTag("reset_open_profile_settings_btn")
+                                ) {
+                                    Text("Set Profile Username")
+                                }
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
                 // Username Entry Requirement
                 Text(
-                    text = "Type \"$requiredPhrase\" to confirm reset:",
+                    text = if (hasProfileUsername) {
+                        "Type username \"$requiredPhrase\" to confirm reset:"
+                    } else {
+                        "Type \"$requiredPhrase\" to confirm reset:"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -523,19 +576,28 @@ fun ResetDataConfirmationDialog(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .semantics {
+                            contentDescription = "Confirmation input for ${profileName?.takeIf { it.isNotBlank() } ?: "profile"}"
+                        }
                         .testTag("reset_confirmation_input")
                 )
             }
         },
         confirmButton = {
             Button(
-                onClick = onConfirmReset,
+                onClick = {
+                    if (isButtonEnabled) {
+                        onConfirmReset()
+                    }
+                },
                 enabled = isButtonEnabled,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = MaterialTheme.colorScheme.error,
                     contentColor = MaterialTheme.colorScheme.onError
                 ),
-                modifier = Modifier.testTag("reset_confirm_btn")
+                modifier = Modifier
+                    .semantics { contentDescription = "Confirm reset of ${selectedCategories.size} categories" }
+                    .testTag("reset_confirm_btn")
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(
@@ -553,9 +615,14 @@ fun ResetDataConfirmationDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = {
+                    typedUsername = ""
+                    onDismiss()
+                },
                 enabled = !isLoading,
-                modifier = Modifier.testTag("reset_cancel_btn")
+                modifier = Modifier
+                    .semantics { contentDescription = "Cancel data reset" }
+                    .testTag("reset_cancel_btn")
             ) {
                 Text("Cancel")
             }

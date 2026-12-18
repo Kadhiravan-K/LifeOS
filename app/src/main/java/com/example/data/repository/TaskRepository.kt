@@ -247,6 +247,13 @@ class TaskRepository(
         taskDao.getTasksForProfileList(profileId)
     }
 
+    suspend fun getTaskItemsWithRemindersForProfile(profileId: Long): List<TaskItem> = withContext(ioDispatcher) {
+        taskDao.getTasksForProfileList(profileId).map { entity ->
+            val reminders = taskReminderDao.getRemindersForTaskList(entity.id).map { it.toDomainModel() }
+            entity.toDomainModel(project = null, labels = emptyList(), reminders = reminders)
+        }
+    }
+
     suspend fun hasTasks(): Boolean = withContext(ioDispatcher) {
         taskDao.getAllTasksList().isNotEmpty()
     }

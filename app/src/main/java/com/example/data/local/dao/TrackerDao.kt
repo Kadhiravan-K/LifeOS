@@ -52,6 +52,18 @@ interface TrackerDao {
     @Query("DELETE FROM trackers WHERE profileId = :profileId")
     suspend fun deleteAllTrackersForProfile(profileId: Long)
 
+    @Query("DELETE FROM tracker_usage_entries WHERE cycleId IN (SELECT id FROM tracker_cycles WHERE trackerId IN (SELECT id FROM trackers WHERE profileId = :profileId))")
+    suspend fun deleteAllEntriesForProfile(profileId: Long)
+
+    @Query("DELETE FROM tracker_cycles WHERE trackerId IN (SELECT id FROM trackers WHERE profileId = :profileId)")
+    suspend fun deleteAllCyclesForProfile(profileId: Long)
+
+    @Query("DELETE FROM tracker_purchases WHERE trackerId IN (SELECT id FROM trackers WHERE profileId = :profileId)")
+    suspend fun deleteAllPurchasesForProfile(profileId: Long)
+
+    @Query("DELETE FROM tracker_inventory_adjustments WHERE trackerId IN (SELECT id FROM trackers WHERE profileId = :profileId)")
+    suspend fun deleteAllAdjustmentsForProfile(profileId: Long)
+
     @Query("UPDATE trackers SET projectId = NULL WHERE projectId = :projectId")
     suspend fun unassignTrackersFromProject(projectId: Long)
 

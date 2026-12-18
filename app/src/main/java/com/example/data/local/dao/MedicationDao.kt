@@ -110,6 +110,9 @@ interface MedicationDao {
     @Query("SELECT * FROM medication_doses")
     suspend fun getAllDosesList(): List<MedicationDoseEntity>
 
+    @Query("SELECT * FROM medication_doses WHERE medicationId IN (SELECT id FROM medications WHERE profileId = :profileId)")
+    suspend fun getAllDosesForProfile(profileId: Long): List<MedicationDoseEntity>
+
     @Query("DELETE FROM medication_doses")
     suspend fun deleteAllDoses()
 }

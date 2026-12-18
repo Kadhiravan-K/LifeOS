@@ -218,6 +218,28 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`28,762,936` bytes, SHA-256: `41A4CD762A0802E99835CDC1C8534057F1F25CF958841B2C9D1E066E4B1AF03B`).
 - **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
 
+---
+
+## 10. v4.0.1 Issue 05 — Reset Data Verification & Remediation
+
+**Branch:** `fix/issue-05-reset-data-verification`  
+**Verification Status:** **750/750 unit tests passed across 91 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 10.1 Verified Audit Gaps Remediated
+- **Child-Table Cleanup (`Phase3MasterDaos.kt`, `TrackerDao.kt`, `TrackerRepository.kt`, `LifeRepository.kt`)**: Added explicit profile-scoped cleanup for non-FK child tables (`plan_milestones`, `plan_task_cross_refs`, `tracker_usage_entries`, `tracker_cycles`, `tracker_purchases`, `tracker_inventory_adjustments`) inside Room transactions in both `resetCategoriesForProfile` and `deleteProfile`.
+- **Multi-Profile Gamification Isolation (`LifeRepository.kt`, `LifeViewModel.kt`)**: Prevented `resetGamificationProgress` from relocking global `achievements` rows when multiple profiles exist (`profileDao.getProfileCount() <= 1` guard) and passed active profile ID explicitly from `LifeViewModel.resetGamificationProgress()`.
+- **Atomic Concurrency & Reminder Cleanup (`LifeViewModel.kt`, `MedicationDao.kt`, `TaskRepository.kt`)**: Updated `executeDataReset` to guard duplicate taps atomically via `_isResettingData.compareAndSet(false, true)`, fetch affected tasks/doses prior to deletion, cancel task horizon alarms (`NotificationHelper.cancelTaskRemindersInHorizon`) and medication dose alarms (`NotificationHelper.cancelMedicineDoseAlarm`), reschedule remaining alarms (`ReminderScheduler.rescheduleAll`), and refresh widgets.
+- **Confirmation Loading & Restored Historical Settings Controls (`SecureConfirmationDialog.kt`, `SettingsScreen.kt`)**:
+  - Updated `ResetProfileDataSection` so `ResetDataConfirmationDialog` remains visible during async execution (showing loading spinner and blocking dismiss/Cancel/Back while `isLoading = true`), clearing only succeeded categories and keeping failed ones selected on partial failure.
+  - Added explicit missing-username guidance & `"Set Profile Username"` profile-settings action when `profileName` is null/blank alongside the `"CONFIRM"` fallback, and removed redundant nested `verticalScroll` inside `ResetDataConfirmationDialog`.
+  - Restored `"Clear Installed History"` (`Starter Productivity Templates` card in `DATA_STORAGE` via `SecureConfirmationDialog`) and `"Reset Gamification Progress"` (in `GAMIFICATION` via `ResetDataConfirmationDialog`), eliminating dead dialog state variables.
+
+### 10.2 Regression & Artifacts
+- Expanded [`ResetDataRepositoryIsolationUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/data/repository/ResetDataRepositoryIsolationUnitTest.kt) (6/6 passing) covering all 13 `ResetCategory` items, child tables, single vs. multi-profile gamification isolation, transactional partial-failure rollback, Room DB restart persistence, reminder rescheduling, and atomic duplicate-tap prevention.
+- Maintained [`ResetDataSecurityUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/ui/screens/settings/ResetDataSecurityUnitTest.kt) (10/10 passing) and added [`ResetDataUiTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/ui/screens/settings/ResetDataUiTest.kt) (7/7 passing) verifying all 13 category checkboxes, Select All / Deselect All / empty validation, exact confirmation scope, blank/wrong/other-profile username rejection, Cancel/dismiss input clearing, missing-username guidance, loading/partial failure retention, and all six themes (Light & Dark).
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,436,362` bytes, SHA-256: `05D25BB2B7B4D83088E4607956C5A331EAB26C5AEC71C59FCC10979AF6F7F520`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
 
 
 

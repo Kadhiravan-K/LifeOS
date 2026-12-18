@@ -133,11 +133,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.legal.LegalDocuments
 import com.example.domain.model.HoneycombColorPresets
 import com.example.domain.reset.ResetCategory
+import com.example.domain.reset.ResetExecutionResult
 import com.example.domain.templates.TemplateCatalog
 import com.example.notifications.ExactAlarmStatus
 import com.example.notifications.NotificationHelper
@@ -145,6 +148,7 @@ import com.example.notifications.ReminderScheduler
 import com.example.ui.components.BackupRestoreDialog
 import com.example.ui.components.ColorPickerDialog
 import com.example.ui.components.ResetDataConfirmationDialog
+import com.example.ui.components.SecureConfirmationDialog
 import com.example.ui.components.TrashBinBottomSheet
 import com.example.ui.feedback.FeedbackSoundType
 import com.example.ui.screens.essentials.TrackersSubscriptionsScreen
@@ -1786,6 +1790,35 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // Reset Gamification Progress
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text("Gamification Progress", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Reset XP, hunter rank, and level progression for the active profile while keeping tasks and habits intact.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = { showResetGamificationDialog = true },
+                            enabled = !isResettingData,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                            modifier = Modifier.testTag("btn_reset_gamification_progress")
+                        ) {
+                            Text("Reset Gamification Progress")
+                        }
+                    }
+                }
             }
         }
 
@@ -1982,13 +2015,24 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text("Browse curated task templates and morning/evening routines.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.horizontalScroll(rememberScrollState())
+                        ) {
                             Button(onClick = { showTemplateBrowserDialog = true }) {
                                 Text("Browse Catalog")
                             }
                             if (!hasInstalledDefaults) {
                                 OutlinedButton(onClick = { showInstallConfirmDialog = true }) {
                                     Text("Install Defaults")
+                                }
+                            }
+                            if (installedTemplates.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = { showClearTemplatesDialog = true },
+                                    modifier = Modifier.testTag("btn_clear_installed_templates")
+                                ) {
+                                    Text("Clear Installed History")
                                 }
                             }
                         }
@@ -2001,8 +2045,9 @@ fun SettingsScreen(
                 ResetProfileDataSection(
                     activeProfile = activeProfile,
                     isResetting = isResettingData,
-                    onExecuteReset = { categories ->
+                    onExecuteReset = { categories, onFinished ->
                         viewModel.performDataReset(categories) { result ->
+                            onFinished(result)
                             if (result.isCompleteSuccess) {
                                 Toast.makeText(
                                     context,
@@ -2023,6 +2068,9 @@ fun SettingsScreen(
                                 ).show()
                             }
                         }
+                    },
+                    onNavigateToProfileSettings = {
+                        currentSubpage = SettingsSubpage.GENERAL
                     }
                 )
             }
@@ -2311,6 +2359,50 @@ fun SettingsScreen(
                     Text("Cancel")
                 }
             }
+        )
+    }
+
+    if (showResetGamificationDialog) {
+        ResetDataConfirmationDialog(
+            profileName = activeProfile?.name,
+            profileEmoji = activeProfile?.emoji,
+            selectedCategories = listOf(ResetCategory.GAMIFICATION),
+            isLoading = isResettingData,
+            onConfirmReset = {
+                viewModel.performDataReset(setOf(ResetCategory.GAMIFICATION)) { result ->
+                    showResetGamificationDialog = false
+                    if (result.isCompleteSuccess) {
+                        Toast.makeText(context, "Gamification progress reset", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(
+                            context,
+                            "Gamification reset failed: ${result.failedCategories.values.firstOrNull() ?: "Unknown error"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { showResetGamificationDialog = false },
+            onNavigateToProfileSettings = {
+                showResetGamificationDialog = false
+                currentSubpage = SettingsSubpage.GENERAL
+            }
+        )
+    }
+
+    if (showClearTemplatesDialog) {
+        SecureConfirmationDialog(
+            title = "Clear Installed Template History?",
+            message = "This resets the record of installed starter templates so templates can be reinstalled if needed.",
+            consequenceText = "Existing tasks, habits, and projects created from templates will remain intact.",
+            confirmLabel = "Clear History",
+            isDestructive = false,
+            onConfirm = {
+                viewModel.clearInstalledTemplates()
+                showClearTemplatesDialog = false
+                Toast.makeText(context, "Installed template history cleared", Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { showClearTemplatesDialog = false }
         )
     }
 
@@ -2967,10 +3059,11 @@ private fun NotificationToggleRow(
 }
 
 @Composable
-private fun ResetProfileDataSection(
+internal fun ResetProfileDataSection(
     activeProfile: ProfileEntity?,
     isResetting: Boolean,
-    onExecuteReset: (Set<ResetCategory>) -> Unit
+    onExecuteReset: (Set<ResetCategory>, (ResetExecutionResult) -> Unit) -> Unit,
+    onNavigateToProfileSettings: (() -> Unit)? = null
 ) {
     var selectedCategories by remember { mutableStateOf<Set<ResetCategory>>(emptySet()) }
     var showConfirmDialog by remember { mutableStateOf(false) }
@@ -3105,6 +3198,9 @@ private fun ResetProfileDataSection(
                                     selectedCategories + category
                                 }
                             }
+                            .semantics {
+                                contentDescription = "${category.title}: ${if (isChecked) "Selected" else "Not selected"}"
+                            }
                             .testTag("reset_category_item_${category.name.lowercase()}")
                     ) {
                         Row(
@@ -3187,12 +3283,27 @@ private fun ResetProfileDataSection(
             isLoading = isResetting,
             onConfirmReset = {
                 val targets = selectedCategories
-                onExecuteReset(targets)
-                showConfirmDialog = false
-                selectedCategories = emptySet()
+                onExecuteReset(targets) { result ->
+                    selectedCategories = when {
+                        result.isCompleteSuccess -> emptySet()
+                        result.isPartialSuccess -> result.failedCategories.keys
+                        else -> selectedCategories
+                    }
+                    showConfirmDialog = false
+                }
             },
             onDismiss = {
-                showConfirmDialog = false
+                if (!isResetting) {
+                    showConfirmDialog = false
+                }
+            },
+            onNavigateToProfileSettings = onNavigateToProfileSettings?.let { navigate ->
+                {
+                    if (!isResetting) {
+                        showConfirmDialog = false
+                        navigate()
+                    }
+                }
             }
         )
     }

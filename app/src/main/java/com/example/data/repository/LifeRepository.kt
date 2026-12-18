@@ -196,6 +196,9 @@ class LifeRepository(
             projectDao.deleteAllProjectsForProfile(id)
             labelDao.deleteAllLabelsForProfile(id)
             trashDao.deleteAllTrashForProfile(id)
+            planDao.deleteAllMilestonesForProfile(id)
+            planDao.deleteAllPlanTaskCrossRefsForProfile(id)
+            planDao.deleteAllPlanTaskCrossRefsForProfileTasks(id)
             planDao.deleteAllPlansForProfile(id)
             trackerRepository.deleteAllTrackersForProfile(id)
             subscriptionRepository.deleteAllSubscriptionsForProfile(id)
@@ -218,6 +221,9 @@ class LifeRepository(
         return deleted > 0
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal var testResetCategoryInterceptor: ((ResetCategory) -> Unit)? = null
+
     /**
      * Executes data reset for the given categories strictly scoped to [profileId].
      * Never deletes the profile identity, security, or records of other profiles.
@@ -229,8 +235,10 @@ class LifeRepository(
         categories.forEach { category ->
             try {
                 database.withTransaction {
+                    testResetCategoryInterceptor?.invoke(category)
                     when (category) {
                         ResetCategory.TASKS -> {
+                            planDao.deleteAllPlanTaskCrossRefsForProfileTasks(profileId)
                             taskRepository.deleteAllTasksForProfile(profileId)
                         }
                         ResetCategory.HABITS -> {
@@ -247,6 +255,8 @@ class LifeRepository(
                             labelDao.deleteAllLabelsForProfile(profileId)
                         }
                         ResetCategory.PLANS -> {
+                            planDao.deleteAllMilestonesForProfile(profileId)
+                            planDao.deleteAllPlanTaskCrossRefsForProfile(profileId)
                             planDao.deleteAllPlansForProfile(profileId)
                         }
                         ResetCategory.SHIFTS -> {
@@ -2160,20 +2170,31 @@ class LifeRepository(
                 updatedAt = System.currentTimeMillis()
             )
         )
-        // Reset achievements to locked state
-        val defaultAchievements = DefaultAchievements.list.map {
-            AchievementEntity(
-                code = it.code,
-                title = it.title,
-                description = it.description,
-                tier = it.tier,
-                xpReward = it.xpReward,
-                coinsReward = it.coinsReward,
-                isUnlocked = false,
-                unlockedAt = null
-            )
+        // AchievementEntity is a global table; only reset achievements when a single profile exists
+        // so resetting one profile never relocks achievements earned by another profile.
+        if (profileDao.getProfileCount() <= 1) {
+            val defaultAchievements = DefaultAchievements.list.map {
+                AchievementEntity(
+                    code = it.code,
+                    title = it.title,
+                    description = it.description,
+                    tier = it.tier,
+                    xpReward = it.xpReward,
+                    coinsReward = it.coinsReward,
+                    isUnlocked = false,
+                    unlockedAt = null
+                )
+            }
+            gamificationDao.insertAchievements(defaultAchievements)
         }
-        gamificationDao.insertAchievements(defaultAchievements)
+    }
+
+    suspend fun getTaskItemsWithRemindersForProfile(profileId: Long): List<TaskItem> {
+        return taskRepository.getTaskItemsWithRemindersForProfile(profileId)
+    }
+
+    suspend fun getMedicationDosesForProfile(profileId: Long): List<MedicationDoseEntity> {
+        return medicationDao.getAllDosesForProfile(profileId)
     }
 
     suspend fun installTemplate(

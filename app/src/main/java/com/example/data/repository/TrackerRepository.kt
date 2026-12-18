@@ -77,7 +77,13 @@ class TrackerRepository(
     }
 
     suspend fun deleteAllTrackersForProfile(profileId: Long) = withContext(ioDispatcher) {
-        trackerDao.deleteAllTrackersForProfile(profileId)
+        database.withTransaction {
+            trackerDao.deleteAllEntriesForProfile(profileId)
+            trackerDao.deleteAllCyclesForProfile(profileId)
+            trackerDao.deleteAllPurchasesForProfile(profileId)
+            trackerDao.deleteAllAdjustmentsForProfile(profileId)
+            trackerDao.deleteAllTrackersForProfile(profileId)
+        }
     }
 
     suspend fun unassignTrackersFromProject(projectId: Long) = withContext(ioDispatcher) {

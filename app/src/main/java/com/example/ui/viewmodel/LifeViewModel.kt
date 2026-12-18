@@ -3411,7 +3411,7 @@ class LifeViewModel(
 
     fun resetGamificationProgress() {
         viewModelScope.launch {
-            repository.resetGamificationProgress()
+            repository.resetGamificationProgress(activeProfileIdFlow.value)
         }
     }
 
@@ -3537,17 +3537,70 @@ class LifeViewModel(
     val resetResult: SharedFlow<ResetExecutionResult> = _resetResult.asSharedFlow()
 
     suspend fun executeDataReset(categories: Set<ResetCategory>): ResetExecutionResult {
-        if (_isResettingData.value) {
+        if (categories.isEmpty()) {
+            val emptyResult = ResetExecutionResult(
+                totalRequested = 0,
+                successfulCategories = emptyList(),
+                failedCategories = emptyMap()
+            )
+            _resetResult.emit(emptyResult)
+            return emptyResult
+        }
+        if (!_isResettingData.compareAndSet(expect = false, update = true)) {
             return ResetExecutionResult(
                 totalRequested = categories.size,
                 successfulCategories = emptyList(),
                 failedCategories = categories.associateWith { "Reset operation already in progress" }
             )
         }
-        _isResettingData.value = true
         try {
             val profileId = activeProfileIdFlow.value
+            val tasksToCancel = if (ResetCategory.TASKS in categories) {
+                try {
+                    repository.getTaskItemsWithRemindersForProfile(profileId)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
+            val dosesToCancel = if (ResetCategory.MEDICATIONS in categories) {
+                try {
+                    repository.getMedicationDosesForProfile(profileId)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+            } else {
+                emptyList()
+            }
+
             val result = repository.resetCategoriesForProfile(profileId, categories)
+
+            if (ResetCategory.TASKS in result.successfulCategories) {
+                tasksToCancel.forEach { task ->
+                    try {
+                        NotificationHelper.cancelTaskRemindersInHorizon(getApplication(), task)
+                    } catch (_: Exception) {}
+                }
+            }
+            if (ResetCategory.MEDICATIONS in result.successfulCategories) {
+                dosesToCancel.forEach { dose ->
+                    try {
+                        NotificationHelper.cancelMedicineDoseAlarm(getApplication(), dose.id)
+                    } catch (_: Exception) {}
+                }
+            }
+            val reminderBearingCategories = setOf(
+                ResetCategory.TASKS,
+                ResetCategory.HABITS,
+                ResetCategory.MEDICATIONS,
+                ResetCategory.SUBSCRIPTIONS
+            )
+            if (result.successfulCategories.any { it in reminderBearingCategories }) {
+                try {
+                    ReminderScheduler.rescheduleAll(getApplication())
+                } catch (_: Exception) {}
+            }
             if (result.successfulCategories.isNotEmpty()) {
                 try {
                     WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
