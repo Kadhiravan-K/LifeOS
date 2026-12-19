@@ -4,13 +4,13 @@ on:
   push:
     branches: [ main ]
   pull_request:
-    branches: [ main ]
+    branches: [ '**' ]
 
 jobs:
   build:
-    name: Build & Test LifeOS
+    name: Build, Lint & Test LifeOS
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     permissions:
       contents: read
 
@@ -28,8 +28,14 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x gradlew
 
-      - name: Run Domain Unit Tests
+      - name: Run Domain & UI Unit Tests
         run: ./gradlew testDebugUnitTest --console=plain
+
+      - name: Run Lint Checks
+        run: ./gradlew lintDebug --console=plain
+
+      - name: Compile Instrumentation Tests
+        run: ./gradlew compileDebugAndroidTestKotlin --console=plain
 
       - name: Assemble Debug APK
         run: ./gradlew assembleDebug --console=plain

@@ -80,23 +80,25 @@ LifeOS is designed from the ground up around user sovereignty, digital privacy, 
 - 100% On-Device Processing: Everything you enter stays on your local device.
 
 2. WHAT DATA IS STORED ON YOUR DEVICE
-LifeOS creates local records in your device's private sandboxed SQLite database (Room) and DataStore preferences:
+LifeOS creates local records in your device's private sandboxed SQLite database (Room v26) and DataStore preferences:
 - Task items, descriptions, due dates, and recurrence rules.
 - Habits, streaks, challenge progress, and water intake logs.
 - Medication names, dosage instructions, times, and adherence logs.
+- Shifts, Give & Get entries, Life Roadmap milestones/dreams, glossary notes, and scheduled productivity reports.
 - Gamification ranks, level XP, unlocked achievements, and avatar states.
-- Visual preferences, custom color presets, quiet hours, and notification configurations.
+- Salted PBKDF2 lock hashes (never plaintext PINs/passwords), visual preferences, custom color presets, quiet hours, and notification configurations.
 - Legal consent status, accepted document versions, and acceptance timestamps.
 
 3. DEVICE PERMISSIONS & HOW THEY ARE USED
-LifeOS requests minimal Android permissions solely for essential local functionality:
-- POST_NOTIFICATIONS (Android 13+): Used exclusively to present local task reminders, medicine alerts, and quiet-hours notifications on your device. No notification payloads are sent over any network.
-- SCHEDULE_EXACT_ALARM: Used to trigger accurate medicine alerts and P1 priority smart alarms at your specified times.
-- VIBRATE: Used to provide tactile feedback for timer completions, alarms, and task toggles.
-- Storage / Document Picker: Invoked via standard Android Storage Access Framework (SAF) only when you explicitly initiate a database backup export or restore.
+LifeOS requests Android permissions solely for essential local functionality and Play Billing:
+- POST_NOTIFICATIONS (Android 13+): Used exclusively to present local task reminders, medicine alerts, and scheduled productivity reports on your device. No notification payloads are sent over any remote push server.
+- SCHEDULE_EXACT_ALARM & USE_FULL_SCREEN_INTENT: Used to trigger accurate medicine alerts and P1 priority smart alarms at your specified times.
+- RECEIVE_BOOT_COMPLETED: Used to restore local reminders, scheduled reports, and widgets after device reboot or app update.
+- VIBRATE: Used to provide tactile feedback for completions, alarms, and task toggles.
+- Storage / Document Picker: Invoked via Android Storage Access Framework (SAF) when you export or restore local JSON backups (SHA-256 verified, stored unencrypted unless secured by your storage medium).
 
 4. NETWORK ACCESS
-LifeOS does NOT request or require Android INTERNET permission for its core productivity functions. The application cannot communicate with remote web services, upload analytics, or transmit crash logs without your knowledge.
+LifeOS does NOT declare standalone remote telemetry or cloud-sync endpoints and does NOT require Android INTERNET permission for its offline productivity features. Library dependencies (Google Play Billing and Jetpack WorkManager) merge INTERNET, ACCESS_NETWORK_STATE, and BILLING solely for Play Store subscription management, and the optional MCP Bridge connects only when you explicitly configure a local/LAN or HTTPS endpoint. LifeOS never uploads analytics, personal productivity logs, or crash telemetry without your explicit action.
 
 5. DATA RETENTION & USER CONTROL
 - You have absolute control over your information.

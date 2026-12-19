@@ -59,8 +59,8 @@ import androidx.compose.ui.unit.sp
 import com.example.data.backup.DataExportImportManager
 import com.example.ui.viewmodel.LifeViewModel
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @Composable
@@ -82,7 +82,9 @@ fun BackupRestoreDialog(
     var showConfirmReplaceDialog by remember { mutableStateOf(false) }
 
     // Storage Access Framework (SAF) Launchers
-    val defaultFilename = "lifeos_backup_${SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())}.json"
+    val defaultFilename = "lifeos_backup_${
+        LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss", Locale.US))
+    }.json"
     val exportFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->

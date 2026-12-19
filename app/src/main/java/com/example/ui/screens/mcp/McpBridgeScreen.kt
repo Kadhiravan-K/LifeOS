@@ -90,8 +90,9 @@ import com.example.ui.components.McpServerCard
 import com.example.ui.viewmodel.LifeViewModel
 import kotlinx.coroutines.launch
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -535,7 +536,7 @@ fun McpBridgeScreen(
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Text("No External MCP Servers", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                     Text(
-                                        "Register an in-process local agent (ipc://assistant) or external JSON-RPC server to discover tools and resources.",
+                                        "Register an in-process simulated demo agent (ipc://assistant) or a local/HTTPS JSON-RPC MCP server to discover tools and resources.",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -676,7 +677,7 @@ fun McpBridgeScreen(
                         value = serverEndpoint,
                         onValueChange = { serverEndpoint = it },
                         label = { Text("Endpoint URI / URL") },
-                        placeholder = { Text("ipc://assistant or http://10.0.2.2:8000") },
+                        placeholder = { Text("ipc://assistant (simulated demo) or https://...") },
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(8.dp))
@@ -987,7 +988,8 @@ fun McpBridgeScreen(
 @Composable
 private fun AuditLogRow(log: McpAuditLogEntity) {
     val dateStr = remember(log.timestamp) {
-        SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date(log.timestamp))
+        val formatter = DateTimeFormatter.ofPattern("MM-dd HH:mm:ss", Locale.getDefault())
+        Instant.ofEpochMilli(log.timestamp).atZone(ZoneId.systemDefault()).format(formatter)
     }
 
     val statusColor = when (log.status.uppercase()) {

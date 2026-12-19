@@ -8,13 +8,19 @@ import com.example.data.local.entities.AchievementEntity
 import com.example.data.local.entities.BillingOccurrenceEntity
 import com.example.data.local.entities.ChallengeEntity
 import com.example.data.local.entities.GamificationProfileEntity
+import com.example.data.local.entities.GeneratedProductivityReportEntity
+import com.example.data.local.entities.GiveGetTransactionEntity
 import com.example.data.local.entities.GlossaryItemEntity
+import com.example.data.local.entities.GlossaryLearningAssociationEntity
 import com.example.data.local.entities.GlossaryPackEntity
 import com.example.data.local.entities.GlossaryUserDataEntity
 import com.example.data.local.entities.HabitEntity
 import com.example.data.local.entities.HoneycombShortcutEntity
 import com.example.data.local.entities.InventoryAdjustmentEntity
 import com.example.data.local.entities.LabelEntity
+import com.example.data.local.entities.LearningCategoryEntity
+import com.example.data.local.entities.LifeDreamEntity
+import com.example.data.local.entities.LifeMilestoneEntity
 import com.example.data.local.entities.McpAuditLogEntity
 import com.example.data.local.entities.McpServerEntity
 import com.example.data.local.entities.MedicationDoseEntity
@@ -24,6 +30,7 @@ import com.example.data.local.entities.PlanMilestoneEntity
 import com.example.data.local.entities.PlanTaskCrossRef
 import com.example.data.local.entities.PriceHistoryEntity
 import com.example.data.local.entities.ProfileEntity
+import com.example.data.local.entities.ProfileSecurityEntity
 import com.example.data.local.entities.ProfileSurveyEntity
 import com.example.data.local.entities.ProjectCustomPropertyEntity
 import com.example.data.local.entities.ProjectCustomStatusEntity
@@ -32,6 +39,10 @@ import com.example.data.local.entities.ProjectWorkspaceItemEntity
 import com.example.data.local.entities.ProjectWorkspaceViewEntity
 import com.example.data.local.entities.RewardItemEntity
 import com.example.data.local.entities.RewardRedemptionEntity
+import com.example.data.local.entities.ScheduledReportConfigEntity
+import com.example.data.local.entities.ShiftAssignmentEntity
+import com.example.data.local.entities.ShiftEntity
+import com.example.data.local.entities.ShiftRotationEntity
 import com.example.data.local.entities.SubscriptionEntity
 import com.example.data.local.entities.SubscriptionPaymentEntity
 import com.example.data.local.entities.TaskEntity
@@ -100,8 +111,8 @@ class Release4BackupRestoreV2UnitTest {
         val root = JSONObject(exportedJson)
         assertEquals(2, root.getInt("version"))
         assertEquals(2, root.getInt("formatVersion"))
-        assertEquals("4.0.0", root.getString("appVersion"))
-        assertEquals(19, root.getInt("databaseVersion"))
+        assertEquals("4.0.1", root.getString("appVersion"))
+        assertEquals(26, root.getInt("databaseVersion"))
         assertTrue("Export must contain metadata block", root.has("metadata"))
 
         val metadata = root.getJSONObject("metadata")
@@ -116,8 +127,9 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(true, summary.isChecksumValid)
         assertEquals(false, summary.isLegacy)
 
-        // Verify all 40 entities counted in summary
-        DataExportImportManager.ALL_40_ENTITY_KEYS.forEach { key ->
+        // Verify all 40 legacy + 11 v20-v26 entities (51 total) counted in summary
+        assertEquals(51, DataExportImportManager.ALL_ENTITY_KEYS.size)
+        DataExportImportManager.ALL_ENTITY_KEYS.forEach { key ->
             assertTrue("Entity count for '$key' must exist in summary", summary.entityCounts.containsKey(key))
             assertTrue("Entity count for '$key' must be > 0", summary.entityCounts[key]!! > 0)
         }
@@ -584,6 +596,152 @@ class Release4BackupRestoreV2UnitTest {
             status = "SUCCESS"
         )
         sourceDb.mcpDao().insertAuditLogs(listOf(auditLog))
+
+        // Learning Categories (41)
+        val learningCat = LearningCategoryEntity(
+            id = 3000L,
+            profileId = 1L,
+            name = "DSA",
+            normalizedKey = "dsa",
+            isBuiltIn = true
+        )
+        sourceDb.glossaryDao().insertLearningCategory(learningCat)
+
+        // Glossary Learning Associations (42)
+        sourceDb.glossaryDao().insertAssociation(
+            GlossaryLearningAssociationEntity(
+                id = 3010L,
+                profileId = 1L,
+                termId = 2600L,
+                categoryId = 3000L,
+                plannedNotes = "Practice binary search"
+            )
+        )
+
+        // Life Milestones (43)
+        sourceDb.lifeRoadmapDao().insertMilestone(
+            LifeMilestoneEntity(
+                id = 3020L,
+                profileId = 1L,
+                title = "Ship LifeOS v4.0.1",
+                description = "Full release",
+                category = "Career",
+                timeHorizon = "THIS_YEAR",
+                status = "IN_PROGRESS",
+                progressPercent = 90
+            )
+        )
+
+        // Life Dreams (44)
+        sourceDb.lifeRoadmapDao().insertDream(
+            LifeDreamEntity(
+                id = 3030L,
+                profileId = 1L,
+                title = "Climb Kilimanjaro",
+                description = "High altitude trek",
+                category = "Health",
+                desiredHorizon = "ONE_TO_THREE_YEARS",
+                inspiration = "Endurance"
+            )
+        )
+
+        // Scheduled Report Configs (45)
+        sourceDb.scheduledReportDao().insertConfig(
+            ScheduledReportConfigEntity(
+                id = 3040L,
+                profileId = 1L,
+                frequency = "DAILY",
+                isEnabled = true,
+                deliveryTime = "20:00"
+            )
+        )
+
+        // Generated Productivity Reports (46)
+        sourceDb.scheduledReportDao().insertReportIfAbsent(
+            GeneratedProductivityReportEntity(
+                id = 3050L,
+                profileId = 1L,
+                frequency = "DAILY",
+                periodKey = "DAILY:2026-12-19",
+                periodLabel = "2026-12-19",
+                startDateIso = "2026-12-19",
+                endDateIso = "2026-12-19",
+                title = "Daily Report",
+                summaryText = "100% done",
+                payloadJson = "{}",
+                overallScorePercent = 100,
+                hasData = true
+            )
+        )
+
+        // Profile Security (47)
+        sourceDb.profileSecurityDao().insertOrUpdateSecurity(
+            ProfileSecurityEntity(
+                profileId = 1L,
+                isLockEnabled = true,
+                authMethod = ProfileSecurityEntity.AUTH_METHOD_PIN,
+                credentialHash = "hash_abc123",
+                salt = "salt_xyz789",
+                biometricEnabled = true,
+                autoLockTimeoutSeconds = 60
+            )
+        )
+
+        // Shifts (48)
+        sourceDb.shiftDao().insertShift(
+            ShiftEntity(
+                id = 3100L,
+                profileId = 1L,
+                name = "Morning Shift",
+                colorHex = "#3B82F6",
+                startTime = "08:00",
+                endTime = "16:00",
+                wakeUpTime = "06:30",
+                sleepTime = "22:30"
+            )
+        )
+
+        // Shift Rotations (49)
+        sourceDb.shiftDao().insertRotation(
+            ShiftRotationEntity(
+                id = 3110L,
+                profileId = 1L,
+                name = "4-On-4-Off",
+                rotationType = "CUSTOM",
+                startDateIso = "2026-12-01",
+                cycleLengthDays = 8,
+                patternJson = "[3100,3100,3100,3100,-1,-1,-1,-1]",
+                isActive = true
+            )
+        )
+
+        // Shift Assignments (50)
+        sourceDb.shiftDao().insertOrUpdateAssignment(
+            ShiftAssignmentEntity(
+                id = 3120L,
+                profileId = 1L,
+                shiftId = 3100L,
+                dateIso = "2026-12-19",
+                isException = true,
+                exceptionType = "OVERTIME",
+                overtimeHours = 2.5
+            )
+        )
+
+        // Give & Get Transactions (51)
+        sourceDb.giveGetDao().insertTransaction(
+            GiveGetTransactionEntity(
+                id = 3130L,
+                profileId = 1L,
+                type = "GIVE_LENT_MONEY",
+                personName = "Alex",
+                amount = 150.0,
+                returnedAmount = 50.0,
+                itemDescription = "Lunch split",
+                dateIso = "2026-12-18",
+                status = "PARTIALLY_RETURNED"
+            )
+        )
     }
 
     private suspend fun verifyCoreEntities(targetDb: AppDatabase) {
@@ -805,6 +963,36 @@ class Release4BackupRestoreV2UnitTest {
         val restoredAuditLogs = targetDb.mcpDao().getAllAuditLogs()
         assertEquals(1, restoredAuditLogs.size)
         assertEquals("TOOL_CALL", restoredAuditLogs[0].eventType)
+
+        // Verify v20-v26 entities (Security, Shifts, Give&Get, Learning, Roadmap, Reports)
+        val restoredSec = targetDb.profileSecurityDao().getSecurityForProfile(1L)
+        assertNotNull(restoredSec)
+        assertTrue(restoredSec!!.isLockEnabled)
+        assertEquals("hash_abc123", restoredSec.credentialHash)
+
+        val restoredShifts = targetDb.shiftDao().getAllShiftsList()
+        assertEquals(1, restoredShifts.size)
+        assertEquals("Morning Shift", restoredShifts[0].name)
+
+        val restoredRotations = targetDb.shiftDao().getAllRotationsList()
+        assertEquals(1, restoredRotations.size)
+        assertEquals("4-On-4-Off", restoredRotations[0].name)
+
+        val restoredAssignments = targetDb.shiftDao().getAllAssignmentsList()
+        assertEquals(1, restoredAssignments.size)
+        assertEquals(2.5, restoredAssignments[0].overtimeHours, 0.001)
+
+        val restoredGiveGet = targetDb.giveGetDao().getAllTransactionsList()
+        assertEquals(1, restoredGiveGet.size)
+        assertEquals("Alex", restoredGiveGet[0].personName)
+        assertEquals(150.0, restoredGiveGet[0].amount, 0.001)
+
+        assertEquals(1, targetDb.lifeRoadmapDao().getMilestonesForProfileList(1L).size)
+        assertEquals(1, targetDb.lifeRoadmapDao().getDreamsForProfileList(1L).size)
+        assertEquals(1, targetDb.scheduledReportDao().getAllConfigsList().size)
+        assertEquals(1, targetDb.scheduledReportDao().getAllReportsList().size)
+        assertEquals(1, targetDb.glossaryDao().getLearningCategoriesForProfileList(1L).size)
+        assertEquals(1, targetDb.glossaryDao().getAssociationsForProfileList(1L).size)
     }
 
     @Test

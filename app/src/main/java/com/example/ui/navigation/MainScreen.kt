@@ -66,6 +66,15 @@ fun MainScreen(
     var showCreateHabitModal by rememberSaveable { mutableStateOf(false) }
     var showCreateProjectSheet by rememberSaveable { mutableStateOf(false) }
 
+    androidx.compose.runtime.LaunchedEffect(initialDestination, initialReportId, initialOpenQuickAdd) {
+        if (initialReportId != null || initialDestination == NavigationItem.ANALYTICS) {
+            navManager.navigateTo(NavigationItem.ANALYTICS)
+        }
+        if (initialOpenQuickAdd) {
+            showTaskQuickAddSheet = true
+        }
+    }
+
     val previewThemeId by viewModel.previewThemeId.collectAsStateWithLifecycle()
     val activeThemeDef by viewModel.activeThemeDefinition.collectAsStateWithLifecycle()
 

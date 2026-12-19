@@ -65,10 +65,10 @@ class LocalPremiumEntitlementRepository(
         combine(
             billingManager.subscriptionPurchase,
             simulatedPremiumFlow,
-            userPreferences.isLifetimePremiumActive,
+            userPreferences.isLifetimePremiumActive.map { it && BuildConfig.DEBUG },
             userPreferences.temporaryPremiumExpiry
         ) { purchase, simulatedDebug, isLifetime, tempExpiry ->
-            if (isLifetime) {
+            if (BuildConfig.DEBUG && isLifetime) {
                 return@combine PremiumEntitlementState.PremiumActive(
                     expiryTimeMillis = Long.MAX_VALUE,
                     isAutoRenewing = false
@@ -145,10 +145,10 @@ class LocalPremiumEntitlementRepository(
     } else {
         combine(
             simulatedPremiumFlow,
-            userPreferences.isLifetimePremiumActive,
+            userPreferences.isLifetimePremiumActive.map { it && BuildConfig.DEBUG },
             userPreferences.temporaryPremiumExpiry
         ) { simulated, isLifetime, tempExpiry ->
-            if (isLifetime) {
+            if (BuildConfig.DEBUG && isLifetime) {
                 PremiumEntitlementState.PremiumActive(Long.MAX_VALUE, false)
             } else if (tempExpiry > System.currentTimeMillis()) {
                 PremiumEntitlementState.PremiumActive(tempExpiry, false)

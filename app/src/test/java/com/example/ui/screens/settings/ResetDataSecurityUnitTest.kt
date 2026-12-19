@@ -107,13 +107,14 @@ class ResetDataSecurityUnitTest {
     @Test
     fun testResetCategoryMetadata_containsExpectedModules() {
         val categories = ResetCategory.values()
-        assertEquals(13, categories.size)
+        assertEquals(16, categories.size)
 
         val names = categories.map { it.name }.toSet()
         val expectedNames = setOf(
             "TASKS", "HABITS", "PROJECTS", "LABELS", "PLANS", "SHIFTS",
             "GIVE_GET", "TRACKERS", "SUBSCRIPTIONS", "MEDICATIONS",
-            "HONEYCOMB", "GAMIFICATION", "TRASH"
+            "HONEYCOMB", "GAMIFICATION", "TRASH",
+            "GLOSSARY", "SCHEDULED_REPORTS", "MCP_BRIDGE"
         )
         assertEquals(expectedNames, names)
 

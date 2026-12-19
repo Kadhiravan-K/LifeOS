@@ -86,4 +86,32 @@ interface ShiftDao {
 
     @Query("DELETE FROM shift_assignments WHERE profileId = :profileId")
     suspend fun deleteAllAssignmentsForProfile(profileId: Long)
+
+    // --- Backup & Restore Helpers ---
+    @Query("SELECT * FROM shifts")
+    suspend fun getAllShiftsList(): List<ShiftEntity>
+
+    @Query("SELECT * FROM shift_rotations")
+    suspend fun getAllRotationsList(): List<ShiftRotationEntity>
+
+    @Query("SELECT * FROM shift_assignments")
+    suspend fun getAllAssignmentsList(): List<ShiftAssignmentEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertShifts(shifts: List<ShiftEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRotations(rotations: List<ShiftRotationEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAssignments(assignments: List<ShiftAssignmentEntity>)
+
+    @Query("DELETE FROM shifts")
+    suspend fun clearAllShifts()
+
+    @Query("DELETE FROM shift_rotations")
+    suspend fun clearAllRotations()
+
+    @Query("DELETE FROM shift_assignments")
+    suspend fun clearAllAssignments()
 }

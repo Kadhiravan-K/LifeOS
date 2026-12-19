@@ -21,17 +21,16 @@ LifeOS is an offline-first, local-first personal productivity and execution oper
 ## Detailed Privacy Disclosures
 
 ### 1. Network Connectivity and Technical Scope
-- **Merged Manifest Permissions**: While the application source code does not declare standalone network endpoints, library dependencies (specifically the official Google Play Billing Library and Android Jetpack WorkManager) merge standard connectivity permissions (`android.permission.INTERNET`, `android.permission.ACCESS_NETWORK_STATE`, and `com.android.vending.BILLING`) into the final application package.
-- **Scope of Network Use**: Network transmission is restricted exclusively to the official Google Play Billing Library interacting with the Google Play Store client (`com.android.vending`) and Google Play infrastructure for the sole purpose of:
-  1. Querying current regional subscription pricing and 7-day trial offer details.
-  2. Initiating and completing subscription purchase flows.
-  3. Verifying and restoring subscription purchases upon app startup or user request.
-- **No Proprietary Server Infrastructure**: LifeOS operates zero backend web services, zero cloud databases, and zero user-tracking APIs. Your personal productivity content never traverses the internet.
+- **Merged Manifest Permissions**: While core productivity features require no cloud backend, library dependencies (the official Google Play Billing Library and Android Jetpack WorkManager) merge standard connectivity permissions (`android.permission.INTERNET`, `android.permission.ACCESS_NETWORK_STATE`, and `com.android.vending.BILLING`) into the final application package.
+- **Scope of Network Use**: Network transmission is restricted to:
+  1. The official Google Play Billing Library interacting with the Google Play Store client (`com.android.vending`) and Google Play infrastructure for regional subscription pricing, purchase flows, and entitlement checks.
+  2. Optional user-initiated outbound connections in the **MCP Bridge** when you explicitly register and connect a local/LAN (`http://` loopback or private network) or `https://` MCP server endpoint.
+- **No Proprietary Server Infrastructure**: LifeOS operates zero backend web services, zero cloud databases, and zero user-tracking APIs. Your personal productivity content never traverses proprietary servers.
 
 ### 2. On-Device Data Storage
 All information entered into LifeOS is stored exclusively on your local device:
-- **Room SQLite Database (`lifeos_database` v19)**: Contains user-created entities including tasks, subtasks, recurrence patterns, project workspaces, habits, daily habit logs, custom reminder schedules, medication profiles, usage trackers, gamification profiles, and custom rewards.
-- **Jetpack DataStore Preferences**: Stores local application configuration such as active theme IDs, appearance geometry, vibration/audio feedback settings, and notification channel configurations.
+- **Room SQLite Database (`lifeos_database.db` v26, 51 entities)**: Contains user-created entities including profiles, profile surveys, lock hashes, tasks, subtasks, recurrence patterns, project workspaces, habits, daily habit logs, reminders, medication profiles, trackers, subscriptions, shifts, Give & Get transactions, Life Roadmap milestones/dreams, glossary learning data, scheduled productivity reports, gamification state, and MCP configurations.
+- **Jetpack DataStore Preferences**: Stores local application configuration such as active theme IDs, appearance geometry, feedback settings, and notification channel configurations.
 
 ### 3. User Accounts and Identity
 - LifeOS requires **no user account registration, login credentials, email address, or phone number**.
@@ -40,11 +39,11 @@ All information entered into LifeOS is stored exclusively on your local device:
 
 ### 4. Backups and Data Sovereignty
 - LifeOS provides user-directed, full database backup and export via the Android Storage Access Framework (SAF).
-- Backup files (JSON v1 and v2 formats) are written directly to local file system directories or external storage locations explicitly selected by the user.
+- Backup files (JSON v1 and v2 formats, SHA-256 integrity checksummed, stored unencrypted unless secured by the user's storage environment) are written directly to local file system directories or locations explicitly selected by the user.
 - LifeOS never automatically uploads, copies, or synchronizes backup files to any remote cloud service.
 
 ### 5. Local Notifications and Alarms
-- Reminder alerts and medication schedules are scheduled on-device using Android's native `AlarmManager` (with `SCHEDULE_EXACT_ALARM`) and delivered via `NotificationManager`.
+- Reminder alerts, medication schedules, and local scheduled productivity reports run on-device using Android's native `AlarmManager` (`SCHEDULE_EXACT_ALARM`), `WorkManager`, `RECEIVE_BOOT_COMPLETED`, `USE_FULL_SCREEN_INTENT` (for urgent full-screen alarm alerts), and `NotificationManager`.
 - Reminders do not rely on remote push notifications, Firebase Cloud Messaging (FCM), or webhooks.
 
 ### 6. Subscriptions, Google Play Billing & Trial Transparency

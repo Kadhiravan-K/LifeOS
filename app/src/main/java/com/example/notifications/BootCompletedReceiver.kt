@@ -47,6 +47,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
         runAsync(timeoutMs = 9_000L) {
             ReminderScheduler.rescheduleAll(context, horizonDays = 7)
             ScheduledReportScheduler.rescheduleAllEnabledReports(context)
+            com.example.widgets.WidgetRefreshCoordinator.notifyAllWidgetsChanged(context)
         }
     }
 }

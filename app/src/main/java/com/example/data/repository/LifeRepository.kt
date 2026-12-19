@@ -365,6 +365,19 @@ class LifeRepository(
                         ResetCategory.TRASH -> {
                             trashDao.deleteAllTrashForProfile(profileId)
                         }
+                        ResetCategory.GLOSSARY -> {
+                            database.glossaryDao().deleteAssociationsForProfile(profileId)
+                            database.glossaryDao().deleteLearningCategoriesForProfile(profileId)
+                            database.glossaryDao().deleteUserDataForProfile(profileId)
+                        }
+                        ResetCategory.SCHEDULED_REPORTS -> {
+                            scheduledReportDao.deleteAllConfigsForProfile(profileId)
+                            scheduledReportDao.deleteAllReportsForProfile(profileId)
+                        }
+                        ResetCategory.MCP_BRIDGE -> {
+                            database.mcpDao().deleteServersForProfile(profileId)
+                            database.mcpDao().clearAuditLogs(profileId)
+                        }
                     }
                 }
                 successful.add(category)
@@ -1104,8 +1117,14 @@ class LifeRepository(
 
     private val challengeMutex = Mutex()
 
-    suspend fun toggleChallengeRule(ruleId: String, dateIso: String): Boolean = challengeMutex.withLock {
-        val profileId = getActiveProfileId()
+    suspend fun toggleChallengeRule(ruleId: String, dateIso: String): Boolean =
+        toggleChallengeRuleForProfile(getActiveProfileId(), ruleId, dateIso)
+
+    suspend fun toggleChallengeRuleForProfile(
+        profileId: Long,
+        ruleId: String,
+        dateIso: String
+    ): Boolean = challengeMutex.withLock {
         var entity = challengeDao.getChallengeForProfile(profileId)
         if (entity == null) {
             val defaultState = createDefaultChallengeState(profileId)
@@ -1137,15 +1156,16 @@ class LifeRepository(
         val ruleEventKey = GamificationEngine.createEventKey("CHALLENGE_RULE", ruleId, dateIso)
         if (isNewlyCompleted) {
             awardXpAndCoins(
-                ruleEventKey,
-                GamificationEngine.XP_CHALLENGE_OBJECTIVE,
-                GamificationEngine.COINS_CHALLENGE_OBJECTIVE,
-                "Completed challenge objective: $ruleId"
+                eventKey = ruleEventKey,
+                xp = GamificationEngine.XP_CHALLENGE_OBJECTIVE,
+                coins = GamificationEngine.COINS_CHALLENGE_OBJECTIVE,
+                description = "Completed challenge objective: $ruleId",
+                targetProfileId = profileId
             )
         } else {
-            revokeXpAndCoins(ruleEventKey)
+            revokeXpAndCoins(ruleEventKey, targetProfileId = profileId)
         }
-        evaluateAchievements()
+        evaluateAchievements(targetProfileId = profileId)
 
         isNewlyCompleted
     }
@@ -1221,14 +1241,26 @@ class LifeRepository(
     }
 
     suspend fun addWater(amountDelta: Int, dateIso: String, goalMl: Int = 2000) {
-        val profileId = getActiveProfileId()
+        addWaterForProfile(getActiveProfileId(), amountDelta, dateIso, goalMl)
+    }
+
+    suspend fun addWaterForProfile(
+        profileId: Long,
+        amountDelta: Int,
+        dateIso: String,
+        goalMl: Int? = null
+    ) {
         val current = waterLogDao.getWaterLogForProfile(profileId, dateIso)
         val currentAmount = current?.amountMl ?: 0
         val newAmount = (currentAmount + amountDelta).coerceAtLeast(0)
+        val resolvedGoal = current?.goalMl
+            ?: goalMl
+            ?: profileSurveyDao.getSurveyForProfile(profileId)?.dailyWaterGoalMl?.takeIf { it > 0 }
+            ?: preferences.waterGoalMl.first().coerceAtLeast(1)
         val updated = WaterLogEntity(
             dateIso = dateIso,
             amountMl = newAmount,
-            goalMl = current?.goalMl ?: goalMl,
+            goalMl = resolvedGoal,
             updatedAt = System.currentTimeMillis(),
             profileId = profileId
         )
@@ -2656,7 +2688,13 @@ class LifeRepository(
 
     val taskStreaksFlow: Flow<StreakResult> get() = taskRepository.taskStreaksFlow
 
-    suspend fun awardXpAndCoins(eventKey: String, xp: Int, coins: Int, description: String): Boolean {
+    suspend fun awardXpAndCoins(
+        eventKey: String,
+        xp: Int,
+        coins: Int,
+        description: String,
+        targetProfileId: Long? = null
+    ): Boolean {
         val existing = gamificationDao.getXpEvent(eventKey)
         if (existing != null) return false
 
@@ -2669,7 +2707,7 @@ class LifeRepository(
             )
         )
 
-        val profileId = getActiveProfileId()
+        val profileId = targetProfileId ?: getActiveProfileId()
         val profile = gamificationDao.getProfile(profileId) ?: GamificationProfileEntity(profileId, 0, 0, 1, "E")
         val newXp = profile.currentXp + xp
         val newCoins = profile.currentCoins + coins
@@ -2688,10 +2726,10 @@ class LifeRepository(
         return true
     }
 
-    suspend fun revokeXpAndCoins(eventKey: String): Boolean {
+    suspend fun revokeXpAndCoins(eventKey: String, targetProfileId: Long? = null): Boolean {
         val existing = gamificationDao.getXpEvent(eventKey) ?: return false
         gamificationDao.deleteXpEvent(eventKey)
-        val profileId = getActiveProfileId()
+        val profileId = targetProfileId ?: getActiveProfileId()
         val profile = gamificationDao.getProfile(profileId) ?: return false
         val newXp = (profile.currentXp - existing.xpAwarded).coerceAtLeast(0L)
         val newCoins = (profile.currentCoins - existing.coinsAwarded).coerceAtLeast(0)
@@ -2710,8 +2748,8 @@ class LifeRepository(
         return true
     }
 
-    suspend fun evaluateAchievements() {
-        val profileId = getActiveProfileId()
+    suspend fun evaluateAchievements(targetProfileId: Long? = null) {
+        val profileId = targetProfileId ?: getActiveProfileId()
 
         // 1. Task completions (scoped to active profile)
         val profileTasks = taskRepository.getTasksForProfileList(profileId)

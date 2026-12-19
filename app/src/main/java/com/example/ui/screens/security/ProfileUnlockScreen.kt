@@ -32,6 +32,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun ProfileUnlockScreen(
@@ -40,12 +41,14 @@ fun ProfileUnlockScreen(
     authMethod: String,
     biometricEnabled: Boolean,
     lockoutUntilEpochMs: Long,
-    onUnlockAttempt: (credential: String) -> Boolean,
+    onUnlockAttempt: suspend (credential: String) -> Boolean,
     onBiometricClick: () -> Unit,
     onCancelSwitch: (() -> Unit)?,
     onResetLock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    var isVerifying by remember { mutableStateOf(false) }
     var pinInput by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -156,15 +159,19 @@ fun ProfileUnlockScreen(
                             PinPad(
                                 pin = pinInput,
                                 onDigitClick = { digit ->
-                                    if (pinInput.length < 6) {
+                                    if (!isLockedOut && !isVerifying && pinInput.length < 6) {
                                         val newPin = pinInput + digit
                                         pinInput = newPin
                                         errorMessage = null
                                         if (newPin.length >= 4) {
-                                            val ok = onUnlockAttempt(newPin)
-                                            if (!ok) {
-                                                errorMessage = "Incorrect PIN"
-                                                pinInput = ""
+                                            isVerifying = true
+                                            coroutineScope.launch {
+                                                val ok = onUnlockAttempt(newPin)
+                                                if (!ok) {
+                                                    errorMessage = "Incorrect PIN"
+                                                    pinInput = ""
+                                                }
+                                                isVerifying = false
                                             }
                                         }
                                     }
@@ -196,10 +203,16 @@ fun ProfileUnlockScreen(
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
                                     keyboardActions = KeyboardActions(onDone = {
                                         focusManager.clearFocus()
-                                        val ok = onUnlockAttempt(passwordInput)
-                                        if (!ok) {
-                                            errorMessage = "Incorrect password"
-                                            passwordInput = ""
+                                        if (!isVerifying) {
+                                            isVerifying = true
+                                            coroutineScope.launch {
+                                                val ok = onUnlockAttempt(passwordInput)
+                                                if (!ok) {
+                                                    errorMessage = "Incorrect password"
+                                                    passwordInput = ""
+                                                }
+                                                isVerifying = false
+                                            }
                                         }
                                     }),
                                     trailingIcon = {
@@ -218,13 +231,19 @@ fun ProfileUnlockScreen(
                                 Button(
                                     onClick = {
                                         focusManager.clearFocus()
-                                        val ok = onUnlockAttempt(passwordInput)
-                                        if (!ok) {
-                                            errorMessage = "Incorrect password"
-                                            passwordInput = ""
+                                        if (!isVerifying) {
+                                            isVerifying = true
+                                            coroutineScope.launch {
+                                                val ok = onUnlockAttempt(passwordInput)
+                                                if (!ok) {
+                                                    errorMessage = "Incorrect password"
+                                                    passwordInput = ""
+                                                }
+                                                isVerifying = false
+                                            }
                                         }
                                     },
-                                    enabled = passwordInput.isNotBlank(),
+                                    enabled = passwordInput.isNotBlank() && !isVerifying,
                                     modifier = Modifier.fillMaxWidth().testTag("profile_unlock_submit_button")
                                 ) {
                                     Text("Unlock")
@@ -249,13 +268,19 @@ fun ProfileUnlockScreen(
                                 InteractivePatternLockView(
                                     onPatternCompleted = { dots ->
                                         val patternStr = dots.joinToString("-")
-                                        val ok = onUnlockAttempt(patternStr)
-                                        if (!ok) {
-                                            errorMessage = "Incorrect pattern"
-                                            isPatternError = true
-                                        } else {
-                                            errorMessage = null
-                                            isPatternError = false
+                                        if (!isVerifying) {
+                                            isVerifying = true
+                                            coroutineScope.launch {
+                                                val ok = onUnlockAttempt(patternStr)
+                                                if (!ok) {
+                                                    errorMessage = "Incorrect pattern"
+                                                    isPatternError = true
+                                                } else {
+                                                    errorMessage = null
+                                                    isPatternError = false
+                                                }
+                                                isVerifying = false
+                                            }
                                         }
                                     },
                                     onPatternTooShort = {
@@ -267,14 +292,16 @@ fun ProfileUnlockScreen(
                                         isPatternError = false
                                     },
                                     isError = isPatternError,
-                                    enabled = !isLockedOut,
+                                    enabled = !isLockedOut && !isVerifying,
                                     modifier = Modifier.fillMaxWidth(0.85f)
                                 )
                             }
                         }
 
                         else -> {
-                            Button(onClick = { onUnlockAttempt("") }) {
+                            Button(onClick = {
+                                coroutineScope.launch { onUnlockAttempt("") }
+                            }) {
                                 Text("Unlock Profile")
                             }
                         }

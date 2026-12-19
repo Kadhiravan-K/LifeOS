@@ -45,4 +45,13 @@ interface GiveGetDao {
 
     @Query("UPDATE give_get_transactions SET returnedAmount = :returnedAmount, status = :status, actualReturnDateIso = :actualReturnDateIso, updatedAt = :updatedAt WHERE id = :id")
     suspend fun recordRepayment(id: Long, returnedAmount: Double, status: String, actualReturnDateIso: String?, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("SELECT * FROM give_get_transactions")
+    suspend fun getAllTransactionsList(): List<GiveGetTransactionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTransactions(transactions: List<GiveGetTransactionEntity>)
+
+    @Query("DELETE FROM give_get_transactions")
+    suspend fun clearAllTransactions()
 }

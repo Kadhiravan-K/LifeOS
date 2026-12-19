@@ -33,6 +33,9 @@ interface SubscriptionDao {
     @Query("SELECT * FROM subscriptions ORDER BY id ASC")
     suspend fun getAllSubscriptionsList(): List<SubscriptionEntity>
 
+    @Query("SELECT * FROM subscriptions WHERE profileId = :profileId ORDER BY id ASC")
+    suspend fun getSubscriptionsForProfileList(profileId: Long): List<SubscriptionEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSubscription(subscription: SubscriptionEntity): Long
 

@@ -32,7 +32,7 @@ enum class ResetCategory(
     ),
     PLANS(
         title = "Strategic Planning Boards",
-        description = "Deletes Daily, Weekly, Monthly, and Yearly strategic plans and milestones.",
+        description = "Deletes Daily, Weekly, Monthly, and Yearly plans plus Life Roadmap milestones and dreams.",
         iconEmoji = "🎯"
     ),
     SHIFTS(
@@ -74,6 +74,21 @@ enum class ResetCategory(
         title = "Trash Bin Recovery",
         description = "Permanently purges all soft-deleted items currently in the trash bin.",
         iconEmoji = "🗑️"
+    ),
+    GLOSSARY(
+        title = "Glossary & Learning Planner",
+        description = "Deletes bookmarks, notes, purchase markers, custom learning categories, and associations.",
+        iconEmoji = "📚"
+    ),
+    SCHEDULED_REPORTS(
+        title = "Scheduled Productivity Reports",
+        description = "Deletes report schedules and generated report history without touching source data.",
+        iconEmoji = "📈"
+    ),
+    MCP_BRIDGE(
+        title = "MCP Servers & Audit Logs",
+        description = "Deletes saved external MCP server registrations and outbound/inbound audit logs.",
+        iconEmoji = "🤖"
     )
 }
 

@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -11,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
@@ -28,14 +31,20 @@ import com.example.ui.theme.LifeOSTheme
 import com.example.ui.viewmodel.LifeViewModel
 import com.example.ui.viewmodel.LifeViewModelFactory
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 class MainActivity : FragmentActivity() {
 
     private lateinit var viewModel: LifeViewModel
+    private var currentIntentState by mutableStateOf<Intent?>(null)
 
     companion object {
         private const val REQUEST_CODE_NOTIFICATION_PERMISSION = 1001
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        currentIntentState = intent
     }
 
     override fun onStart() {
@@ -54,6 +63,7 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        currentIntentState = intent
         enableEdgeToEdge()
 
         // Initialize local persistence & repository
@@ -162,11 +172,7 @@ class MainActivity : FragmentActivity() {
                                 biometricEnabled = unlockSecurity?.biometricEnabled == true,
                                 lockoutUntilEpochMs = unlockSecurity?.lockoutUntilEpochMs ?: 0L,
                                 onUnlockAttempt = { credential ->
-                                    var result = false
-                                    runBlocking {
-                                        result = viewModel.unlockProfile(credential)
-                                    }
-                                    result
+                                    viewModel.unlockProfile(credential)
                                 },
                                 onBiometricClick = {
                                     ProfileSecurityManager.showBiometricPrompt(
@@ -232,20 +238,21 @@ class MainActivity : FragmentActivity() {
                                 }
                             )
                         } else {
-                            val shouldQuickAdd = intent?.getBooleanExtra("extra_quick_add", false) == true
-                            val targetProfId = intent?.getLongExtra("extra_profile_id", -1L) ?: -1L
+                            val activeIntent = currentIntentState ?: intent
+                            val shouldQuickAdd = activeIntent?.getBooleanExtra("extra_quick_add", false) == true
+                            val targetProfId = activeIntent?.getLongExtra("extra_profile_id", -1L) ?: -1L
                             if (targetProfId > 0 && targetProfId != activeProfileId) {
                                 LaunchedEffect(targetProfId) {
                                     viewModel.switchProfile(targetProfId)
                                 }
                             }
 
-                            val initialReportId = intent?.getLongExtra(
+                            val initialReportId = activeIntent?.getLongExtra(
                                 com.example.notifications.NotificationHelper.EXTRA_REPORT_ID,
                                 -1L
                             )?.takeIf { it > 0L }
 
-                            val initialDest = if (intent?.getStringExtra("extra_destination") == "analytics" || initialReportId != null) {
+                            val initialDest = if (activeIntent?.getStringExtra("extra_destination") == "analytics" || initialReportId != null) {
                                 com.example.ui.navigation.NavigationItem.ANALYTICS
                             } else {
                                 com.example.ui.navigation.NavigationItem.HOME

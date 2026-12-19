@@ -21,9 +21,8 @@ import com.example.domain.model.TaskPriority
 import com.example.ui.theme.engine.LocalPremiumEntitlementRepository
 import com.example.utils.DateUtils
 import kotlinx.coroutines.flow.first
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -556,17 +555,16 @@ class DefaultReminderScheduler(
     private fun calculateDoseTriggerEpoch(dateIso: String, timeStr: String): Long {
         val mins = DateUtils.timeToMinutes(timeStr)
         if (mins < 0) return -1L
-        val cal = Calendar.getInstance().apply {
-            try {
-                val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateIso) ?: Date()
-                time = parsed
-            } catch (_: Exception) {}
-            set(Calendar.HOUR_OF_DAY, mins / 60)
-            set(Calendar.MINUTE, mins % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val date = try {
+            LocalDate.parse(dateIso)
+        } catch (_: Exception) {
+            LocalDate.now()
         }
-        return cal.timeInMillis
+        return date
+            .atTime(mins / 60, mins % 60, 0, 0)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
     }
 
     private fun calculateTaskTriggerEpoch(dateIso: String, timeStr: String?, minsBefore: Int, isSpecificTime: Boolean): Long {
@@ -577,16 +575,15 @@ class DefaultReminderScheduler(
         var triggerMinutes = if (isSpecificTime) minsBefore else taskStartMins - minsBefore
         if (triggerMinutes < 0) triggerMinutes = 0
 
-        val cal = Calendar.getInstance().apply {
-            try {
-                val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateIso) ?: Date()
-                time = parsed
-            } catch (_: Exception) {}
-            set(Calendar.HOUR_OF_DAY, triggerMinutes / 60)
-            set(Calendar.MINUTE, triggerMinutes % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val date = try {
+            LocalDate.parse(dateIso)
+        } catch (_: Exception) {
+            LocalDate.now()
         }
-        return cal.timeInMillis
+        return date
+            .atTime(triggerMinutes / 60, triggerMinutes % 60, 0, 0)
+            .atZone(ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
     }
 }

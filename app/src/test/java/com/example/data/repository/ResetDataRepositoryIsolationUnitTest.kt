@@ -310,11 +310,11 @@ class ResetDataRepositoryIsolationUnitTest {
         database.trashDao().insertTrashItem(TrashItemEntity(profileId = profileA, itemType = "TASK", originalId = 100L, title = "Trash A", originalPayloadJson = "{}", expiresAt = 9999999999999L))
         database.trashDao().insertTrashItem(TrashItemEntity(profileId = profileB, itemType = "TASK", originalId = 200L, title = "Trash B", originalPayloadJson = "{}", expiresAt = 9999999999999L))
 
-        // Execute reset of ALL 13 categories strictly for Profile A
+        // Execute reset of ALL categories strictly for Profile A
         val result = repository.resetCategoriesForProfile(profileA, ResetCategory.values().toSet())
 
         assertTrue(result.isCompleteSuccess)
-        assertEquals(13, result.successfulCategories.size)
+        assertEquals(ResetCategory.values().size, result.successfulCategories.size)
         assertTrue(result.failedCategories.isEmpty())
 
         // Verify ALL Profile A entities & child tables are cleared

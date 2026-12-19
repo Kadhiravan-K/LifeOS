@@ -33,4 +33,10 @@ interface ProfileSecurityDao {
 
     @Query("DELETE FROM profile_security WHERE profileId = :profileId")
     suspend fun deleteSecurityForProfile(profileId: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSecurityConfigs(configs: List<ProfileSecurityEntity>)
+
+    @Query("DELETE FROM profile_security")
+    suspend fun clearAllSecurityConfigs()
 }

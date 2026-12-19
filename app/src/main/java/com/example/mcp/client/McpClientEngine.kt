@@ -164,6 +164,20 @@ class HttpMcpTransport : McpClientTransport {
         const val CONNECT_TIMEOUT_MS = 5000
         const val READ_TIMEOUT_MS = 10000
         const val MAX_RESPONSE_BYTES = 5 * 1024 * 1024 // 5 MB limit
+
+        fun isPermittedEndpoint(url: URL): Boolean {
+            val protocol = url.protocol.lowercase()
+            if (protocol == "https") return true
+            if (protocol != "http") return false
+            val host = url.host.lowercase()
+            return host == "localhost" ||
+                host == "127.0.0.1" ||
+                host == "::1" ||
+                host == "10.0.2.2" ||
+                host.startsWith("10.") ||
+                host.startsWith("192.168.") ||
+                host.matches(Regex("""^172\.(1[6-9]|2\d|3[01])\..*"""))
+        }
     }
 
     override suspend fun sendRequest(
@@ -174,6 +188,9 @@ class HttpMcpTransport : McpClientTransport {
         var connection: HttpURLConnection? = null
         try {
             val url = URL(endpoint)
+            if (!isPermittedEndpoint(url)) {
+                throw SecurityException("Cleartext HTTP is permitted only for loopback or private LAN hosts; use HTTPS for remote endpoints.")
+            }
             connection = url.openConnection() as HttpURLConnection
             connection.requestMethod = "POST"
             connection.connectTimeout = CONNECT_TIMEOUT_MS

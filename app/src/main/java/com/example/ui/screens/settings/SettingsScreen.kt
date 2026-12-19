@@ -2614,7 +2614,7 @@ private fun SettingsHubView(
                 SettingsNavigationCard(
                     icon = Icons.Default.Storage,
                     title = "Data & Storage",
-                    subtitle = "Encrypted backup & restore, trash bin recovery, template browser",
+                    subtitle = "JSON backup & restore (SHA-256 verified), trash bin recovery, template browser",
                     onClick = { onNavigateToSubpage(SettingsSubpage.DATA_STORAGE) }
                 )
                 SettingsNavigationCard(
@@ -2651,35 +2651,41 @@ private fun SettingsHubView(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = {
-                                val now = System.currentTimeMillis()
-                                if (now - lastMorseTime > 3500L) {
-                                    morseSequence = ""
-                                }
-                                lastMorseTime = now
-                                morseSequence += "."
-                                if (MorseCodeSecretMatcher.isSecretMatch(morseSequence)) {
-                                    onSetLifetimePremium(true)
-                                    morseSequence = ""
-                                    Toast.makeText(context, "🌟 Lifetime Premium Activated! Thank you Kadhiravan!", Toast.LENGTH_LONG).show()
-                                }
-                            },
-                            onLongPress = {
-                                val now = System.currentTimeMillis()
-                                if (now - lastMorseTime > 3500L) {
-                                    morseSequence = ""
-                                }
-                                lastMorseTime = now
-                                morseSequence += "-"
-                                if (MorseCodeSecretMatcher.isSecretMatch(morseSequence)) {
-                                    onSetLifetimePremium(true)
-                                    morseSequence = ""
-                                    Toast.makeText(context, "🌟 Lifetime Premium Activated! Thank you Kadhiravan!", Toast.LENGTH_LONG).show()
-                                }
+                    .let { baseModifier ->
+                        if (com.example.BuildConfig.DEBUG) {
+                            baseModifier.pointerInput(Unit) {
+                                detectTapGestures(
+                                    onTap = {
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastMorseTime > 3500L) {
+                                            morseSequence = ""
+                                        }
+                                        lastMorseTime = now
+                                        morseSequence += "."
+                                        if (MorseCodeSecretMatcher.isSecretMatch(morseSequence)) {
+                                            onSetLifetimePremium(true)
+                                            morseSequence = ""
+                                            Toast.makeText(context, "🌟 Debug Lifetime Premium Activated!", Toast.LENGTH_LONG).show()
+                                        }
+                                    },
+                                    onLongPress = {
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastMorseTime > 3500L) {
+                                            morseSequence = ""
+                                        }
+                                        lastMorseTime = now
+                                        morseSequence += "-"
+                                        if (MorseCodeSecretMatcher.isSecretMatch(morseSequence)) {
+                                            onSetLifetimePremium(true)
+                                            morseSequence = ""
+                                            Toast.makeText(context, "🌟 Debug Lifetime Premium Activated!", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                )
                             }
-                        )
+                        } else {
+                            baseModifier
+                        }
                     }
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -2689,7 +2695,12 @@ private fun SettingsHubView(
                         Text("About LifeOS", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Version 1.1.0 (Build 2) • Production Release", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Version ${com.example.BuildConfig.VERSION_NAME} (Build ${com.example.BuildConfig.VERSION_CODE}) • Offline-First Release",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Text("Zero cloud dependencies. Zero telemetry. Privacy-first offline architecture.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(modifier = Modifier.height(10.dp))
                     OutlinedButton(
@@ -2713,7 +2724,7 @@ private fun SettingsHubView(
                 )
             }
 
-            if (isLifetimePremiumActive) {
+            if (com.example.BuildConfig.DEBUG && isLifetimePremiumActive) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(12.dp),

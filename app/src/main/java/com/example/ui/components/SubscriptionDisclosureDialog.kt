@@ -100,7 +100,7 @@ fun SubscriptionDisclosureDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                DisclosureBenefitItem("All 13 handcrafted theme environments and shaders")
+                DisclosureBenefitItem("All premium handcrafted theme environments and shaders")
                 DisclosureBenefitItem("Exclusive custom cosmetic rewards in Gamification")
                 DisclosureBenefitItem("Support offline-first open-source productivity development")
                 DisclosureBenefitItem("100% Free Core: Tasks, habits, alarms, calendar, and backups always stay free")

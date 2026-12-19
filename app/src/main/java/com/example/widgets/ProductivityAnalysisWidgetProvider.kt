@@ -49,13 +49,18 @@ class ProductivityAnalysisWidgetProvider : AppWidgetProvider() {
             val preferences = UserPreferences(context.applicationContext)
             val today = DateUtils.todayString()
             val defaultProfileId = preferences.activeProfileId.first()
-            val waterGoal = preferences.waterGoalMl.first().coerceAtLeast(1)
+            val fallbackWaterGoal = preferences.waterGoalMl.first().coerceAtLeast(1)
 
             appWidgetIds.forEach { widgetId ->
                 try {
                     val profileId = WidgetProfileManager.getWidgetProfileId(
                         context, widgetId, defaultProfileId
                     )
+                    val waterGoal = (database.profileSurveyDao()
+                        .getSurveyForProfile(profileId)
+                        ?.dailyWaterGoalMl
+                        ?.takeIf { it > 0 }
+                        ?: fallbackWaterGoal).coerceAtLeast(1)
                     val tasks = database.taskDao().getTasksForProfileList(profileId)
                         .filter { !it.isArchived }
                         .map { entity ->

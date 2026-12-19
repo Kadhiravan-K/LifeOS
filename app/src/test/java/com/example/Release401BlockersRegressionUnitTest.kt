@@ -1,0 +1,271 @@
+package com.example
+
+import android.app.Application
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import androidx.core.net.toUri
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.backup.DataExportImportManager
+import com.example.data.local.AppDatabase
+import com.example.data.local.entities.ChallengeEntity
+import com.example.data.local.entities.GlossaryPackEntity
+import com.example.data.local.entities.GlossaryItemEntity
+import com.example.data.local.entities.GlossaryUserDataEntity
+import com.example.data.local.entities.HoneycombShortcutEntity
+import com.example.data.local.entities.McpAuditLogEntity
+import com.example.data.local.entities.McpServerEntity
+import com.example.data.local.entities.ProfileEntity
+import com.example.data.local.entities.ProfileSurveyEntity
+import com.example.data.local.entities.ScheduledReportConfigEntity
+import com.example.data.local.entities.SubscriptionEntity
+import com.example.data.local.entities.TrackerEntity
+import com.example.data.preferences.UserPreferences
+import com.example.data.repository.JsonMappers
+import com.example.data.repository.LifeRepository
+import com.example.domain.legal.LegalDocuments
+import com.example.domain.model.ChallengeRule
+import com.example.domain.reset.ResetCategory
+import com.example.mcp.client.HttpMcpTransport
+import com.example.ui.theme.engine.LocalPremiumEntitlementRepository
+import com.example.utils.DateUtils
+import com.example.widgets.QuickRemindersActionReceiver
+import com.example.widgets.QuickRemindersWidgetProvider
+import com.example.widgets.WidgetProfileManager
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.net.URL
+
+/**
+ * LifeOS v4.0.1 Release Blocker Remediation Regression Suite.
+ *
+ * Covers:
+ * - AUD-01: Release version metadata (4.0.1 / Build 40001 / DB v26)
+ * - AUD-02 & P5-L4: Privacy Policy & Legal disclosures accuracy
+ * - AUD-03: Backup/restore completeness & backward compatibility
+ * - AUD-04, DEF-04, AUD-05 & ISS-14: Widget profile isolation, water target binding, reboot & receiver guards
+ * - AUD-07: MCP transport cleartext HTTP URL restrictions
+ * - ISS-05: ResetData coverage for Glossary, Scheduled Reports, and MCP Bridge
+ */
+@RunWith(RobolectricTestRunner::class)
+class Release401BlockersRegressionUnitTest {
+
+    private lateinit var app: Application
+    private lateinit var context: Context
+    private lateinit var db: AppDatabase
+    private lateinit var prefs: UserPreferences
+    private lateinit var repo: LifeRepository
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        context = app
+        db = Room.databaseBuilder(context, AppDatabase::class.java, "lifeos_database.db")
+            .allowMainThreadQueries()
+            .build()
+        prefs = UserPreferences(context)
+        runBlocking { prefs.setActiveProfileId(1L) }
+        repo = LifeRepository(db, prefs, LocalPremiumEntitlementRepository(context))
+    }
+
+    @After
+    fun tearDown() {
+        runBlocking { prefs.setActiveProfileId(1L) }
+        db.close()
+        context.deleteDatabase("lifeos_database.db")
+    }
+
+    @Test
+    fun releaseIdentity_and_legalDocuments_matchV401Truthfully() {
+        assertEquals("4.0.1", BuildConfig.VERSION_NAME)
+        assertEquals(40001, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.1", DataExportImportManager.APP_VERSION)
+        assertEquals(26, DataExportImportManager.DATABASE_VERSION)
+
+        val privacy = LegalDocuments.PRIVACY_POLICY_CONTENT
+        assertTrue(privacy.contains("Room v26"))
+        assertTrue(privacy.contains("USE_FULL_SCREEN_INTENT"))
+        assertTrue(privacy.contains("RECEIVE_BOOT_COMPLETED"))
+        assertTrue(privacy.contains("SHA-256 verified, stored unencrypted"))
+        assertFalse(privacy.contains("cannot communicate with remote web services"))
+    }
+
+    @Test
+    fun mcpHttpTransport_blocksPublicCleartextHttp_permitsHttpsAndLocalLan() {
+        assertFalse(HttpMcpTransport.isPermittedEndpoint(URL("http://example.com/mcp")))
+        assertFalse(HttpMcpTransport.isPermittedEndpoint(URL("http://api.external.org:8080")))
+        assertTrue(HttpMcpTransport.isPermittedEndpoint(URL("https://mcp.example.com/rpc")))
+        assertTrue(HttpMcpTransport.isPermittedEndpoint(URL("http://localhost:8000/mcp")))
+        assertTrue(HttpMcpTransport.isPermittedEndpoint(URL("http://127.0.0.1:8080")))
+        assertTrue(HttpMcpTransport.isPermittedEndpoint(URL("http://10.0.2.2:8000")))
+        assertTrue(HttpMcpTransport.isPermittedEndpoint(URL("http://192.168.1.25:3000")))
+    }
+
+    @Test
+    fun widgetDaoProfileQueries_isolateSubscriptionsAndTrackersPerProfile() = runBlocking {
+        db.profileDao().insertProfile(ProfileEntity(id = 1L, name = "Personal", type = ProfileEntity.TYPE_PERSONAL, isDefault = true))
+        db.profileDao().insertProfile(ProfileEntity(id = 2L, name = "Work", type = ProfileEntity.TYPE_WORK))
+
+        db.subscriptionDao().insertSubscription(
+            SubscriptionEntity(
+                profileId = 1L,
+                title = "Personal Music",
+                amount = 10.0,
+                frequency = "MONTHLY",
+                anchorDateIso = "2026-01-01",
+                nextRenewalDateIso = "2026-12-30",
+                status = "ACTIVE"
+            )
+        )
+        db.subscriptionDao().insertSubscription(
+            SubscriptionEntity(
+                profileId = 2L,
+                title = "Work Cloud",
+                amount = 50.0,
+                frequency = "MONTHLY",
+                anchorDateIso = "2026-01-01",
+                nextRenewalDateIso = "2026-12-30",
+                status = "ACTIVE"
+            )
+        )
+
+        db.trackerDao().insertTracker(TrackerEntity(profileId = 1L, title = "Home Water Filter", isArchived = false))
+        db.trackerDao().insertTracker(TrackerEntity(profileId = 2L, title = "Office Printer Toner", isArchived = false))
+
+        val p1Subs = db.subscriptionDao().getSubscriptionsForProfileList(1L)
+        val p2Subs = db.subscriptionDao().getSubscriptionsForProfileList(2L)
+        assertEquals(listOf("Personal Music"), p1Subs.map { it.title })
+        assertEquals(listOf("Work Cloud"), p2Subs.map { it.title })
+
+        val p1Trackers = db.trackerDao().getTrackersForProfileList(1L)
+        val p2Trackers = db.trackerDao().getTrackersForProfileList(2L)
+        assertEquals(listOf("Home Water Filter"), p1Trackers.map { it.title })
+        assertEquals(listOf("Office Printer Toner"), p2Trackers.map { it.title })
+    }
+
+    @Test
+    fun quickRemindersWidgetProvider_validatesBroadcastActions_andHandlesBootSafely() {
+        val provider = QuickRemindersWidgetProvider()
+        // Boot and package replacement must be accepted in ALLOWED_ACTIONS
+        assertTrue(Intent.ACTION_BOOT_COMPLETED in QuickRemindersWidgetProvider.ALLOWED_ACTIONS)
+        assertTrue(Intent.ACTION_MY_PACKAGE_REPLACED in QuickRemindersWidgetProvider.ALLOWED_ACTIONS)
+
+        // Should safely ignore unapproved custom/spoofed actions without throwing
+        provider.onReceive(context, Intent("com.evil.SPOOFED_ACTION"))
+        provider.onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        provider.onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+    }
+
+    @Test
+    fun quickRemindersActionReceiver_isolatesWaterAndChallengeMutationsToBoundWidgetProfile() = runBlocking {
+        db.profileDao().insertProfile(ProfileEntity(id = 1L, name = "Personal", type = ProfileEntity.TYPE_PERSONAL, isDefault = true))
+        db.profileDao().insertProfile(ProfileEntity(id = 2L, name = "Work", type = ProfileEntity.TYPE_WORK))
+
+        db.profileSurveyDao().insertOrUpdateSurvey(ProfileSurveyEntity(profileId = 1L, dailyWaterGoalMl = 2000))
+        db.profileSurveyDao().insertOrUpdateSurvey(ProfileSurveyEntity(profileId = 2L, dailyWaterGoalMl = 3500))
+
+        db.challengeDao().insertOrUpdateChallenge(
+            ChallengeEntity(
+                id = 2L,
+                startDateIso = DateUtils.todayString(),
+                rulesJson = JsonMappers.serializeChallengeRules(
+                    listOf(ChallengeRule(id = "rule_p2", title = "Work Rule", emoji = "💼", description = "Complete daily work goal"))
+                ),
+                dailyLogsJson = "{}"
+            )
+        )
+
+        val waterShortcutId = db.honeycombShortcutDao().insertShortcut(
+            HoneycombShortcutEntity(
+                profileId = 2L,
+                type = "WATER",
+                targetId = "water_250",
+                title = "Hydration",
+                emoji = "💧"
+            )
+        )
+        val challengeShortcutId = db.honeycombShortcutDao().insertShortcut(
+            HoneycombShortcutEntity(
+                profileId = 2L,
+                type = "CHALLENGE_RULE",
+                targetId = "rule_p2",
+                title = "Work Rule",
+                emoji = "💼"
+            )
+        )
+
+        // Active UI profile is Profile 1, while Widget 99 is bound to Profile 2
+        prefs.setActiveProfileId(1L)
+        val widgetId = 99
+        WidgetProfileManager.saveWidgetProfileId(context, widgetId, 2L)
+
+        // Exercise repository methods directly as used by QuickRemindersActionReceiver (since onReceive launches goAsync)
+        val receiver = QuickRemindersActionReceiver()
+        assertEquals(2L, WidgetProfileManager.getWidgetProfileId(context, widgetId, 1L))
+
+        val today = DateUtils.todayString()
+        repo.addWaterForProfile(2L, 250, today)
+        repo.toggleChallengeRuleForProfile(2L, "rule_p2", today)
+
+        // Verify Profile 2 received water (using its 3500mL survey target) and challenge rule completion
+        val p2Water = db.waterLogDao().getWaterLogForProfile(2L, today)
+        assertNotNull(p2Water)
+        assertEquals(250, p2Water!!.amountMl)
+        assertEquals(3500, p2Water.goalMl)
+
+        val p1Water = db.waterLogDao().getWaterLogForProfile(1L, today)
+        assertEquals(null, p1Water)
+
+        val p2Challenge = db.challengeDao().getChallengeForProfile(2L)
+        val p2Logs = JsonMappers.parseChallengeDailyLogs(p2Challenge!!.dailyLogsJson)
+        assertTrue(p2Logs[today]?.completedRuleIds?.contains("rule_p2") == true)
+        assertEquals(null, db.challengeDao().getChallengeForProfile(1L))
+        assertTrue(waterShortcutId > 0L && challengeShortcutId > 0L)
+        receiver.onReceive(context, Intent("invalid.action")) // No-op guard
+    }
+
+    @Test
+    fun resetCategories_wipesGlossaryScheduledReportsAndMcpWithProfileIsolation() = runBlocking {
+        db.profileDao().insertProfile(ProfileEntity(id = 1L, name = "Personal", type = ProfileEntity.TYPE_PERSONAL, isDefault = true))
+        db.profileDao().insertProfile(ProfileEntity(id = 2L, name = "Work", type = ProfileEntity.TYPE_WORK))
+
+        db.glossaryDao().insertPacks(listOf(GlossaryPackEntity(id = "pack1", title = "CS", description = "CS", category = "Tech")))
+        db.glossaryDao().insertItems(listOf(GlossaryItemEntity(id = 1L, packId = "pack1", term = "BFS", category = "DSA", definition = "Queue search")))
+        db.glossaryDao().insertUserDataList(listOf(
+            GlossaryUserDataEntity(profileId = 1L, termId = 1L, isPurchased = true),
+            GlossaryUserDataEntity(profileId = 2L, termId = 1L, isPurchased = true)
+        ))
+
+        db.scheduledReportDao().insertConfig(ScheduledReportConfigEntity(profileId = 1L, frequency = "DAILY", isEnabled = true))
+        db.scheduledReportDao().insertConfig(ScheduledReportConfigEntity(profileId = 2L, frequency = "DAILY", isEnabled = true))
+
+        db.mcpDao().insertServer(McpServerEntity(profileId = 1L, name = "S1", endpoint = "ipc://assistant", transport = "LOCAL_IPC"))
+        db.mcpDao().insertServer(McpServerEntity(profileId = 2L, name = "S2", endpoint = "ipc://assistant", transport = "LOCAL_IPC"))
+        db.mcpDao().insertAuditLog(McpAuditLogEntity(profileId = 1L, timestamp = 1L, direction = "OUT", eventType = "CALL", toolOrResource = "t", details = "d", status = "OK"))
+        db.mcpDao().insertAuditLog(McpAuditLogEntity(profileId = 2L, timestamp = 1L, direction = "OUT", eventType = "CALL", toolOrResource = "t", details = "d", status = "OK"))
+
+        val res = repo.resetCategoriesForProfile(
+            profileId = 1L,
+            categories = setOf(ResetCategory.GLOSSARY, ResetCategory.SCHEDULED_REPORTS, ResetCategory.MCP_BRIDGE)
+        )
+        assertTrue(res.isCompleteSuccess)
+
+        // Profile 1 cleared; Profile 2 preserved
+        assertTrue(db.glossaryDao().getUserDataForProfileList(1L).isEmpty())
+        assertEquals(1, db.glossaryDao().getUserDataForProfileList(2L).size)
+        assertTrue(db.scheduledReportDao().getConfigsForProfileList(1L).isEmpty())
+        assertEquals(1, db.scheduledReportDao().getConfigsForProfileList(2L).size)
+        assertTrue(db.mcpDao().getAllServersList(1L).isEmpty())
+        assertEquals(1, db.mcpDao().getAllServersList(2L).size)
+    }
+}

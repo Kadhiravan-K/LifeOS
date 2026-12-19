@@ -3781,6 +3781,11 @@ class LifeViewModel(
                     } catch (_: Exception) {}
                 }
             }
+            if (ResetCategory.SCHEDULED_REPORTS in result.successfulCategories) {
+                try {
+                    com.example.notifications.ScheduledReportScheduler.cancelAllForProfile(getApplication(), profileId)
+                } catch (_: Exception) {}
+            }
             val reminderBearingCategories = setOf(
                 ResetCategory.TASKS,
                 ResetCategory.HABITS,

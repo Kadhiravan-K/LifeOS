@@ -221,7 +221,13 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                     val taskEntities = db.taskDao().getTasksForProfileList(targetProfileId)
                     val habitEntities = db.habitDao().getHabitsForProfileList(targetProfileId)
                     val waterLog = db.waterLogDao().getWaterLogForProfile(targetProfileId, todayIso)
-                    val waterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
+                    val fallbackWaterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
+                    val profileSurveyGoal = try {
+                        db.profileSurveyDao().getSurveyForProfile(targetProfileId)?.dailyWaterGoalMl?.takeIf { it > 0 }
+                    } catch (_: Exception) {
+                        null
+                    }
+                    val waterGoal = (profileSurveyGoal ?: fallbackWaterGoal).coerceAtLeast(1)
                     val planEntities = db.planDao().getPlansForProfileList(targetProfileId)
 
                     // Convert to domain items with full recurrence & completion history

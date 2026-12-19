@@ -34,6 +34,9 @@ interface TrackerDao {
     @Query("SELECT * FROM trackers ORDER BY id ASC")
     suspend fun getAllTrackersList(): List<TrackerEntity>
 
+    @Query("SELECT * FROM trackers WHERE profileId = :profileId ORDER BY id ASC")
+    suspend fun getTrackersForProfileList(profileId: Long): List<TrackerEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTracker(tracker: TrackerEntity): Long
 

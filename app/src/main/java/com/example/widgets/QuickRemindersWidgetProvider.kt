@@ -48,6 +48,17 @@ import kotlinx.coroutines.launch
 class QuickRemindersWidgetProvider : AppWidgetProvider() {
 
     companion object {
+        val ALLOWED_ACTIONS: Set<String> = setOf(
+            AppWidgetManager.ACTION_APPWIDGET_UPDATE,
+            AppWidgetManager.ACTION_APPWIDGET_DELETED,
+            AppWidgetManager.ACTION_APPWIDGET_ENABLED,
+            AppWidgetManager.ACTION_APPWIDGET_DISABLED,
+            AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED,
+            AppWidgetManager.ACTION_APPWIDGET_RESTORED,
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED
+        )
+
         const val ACTION_WIDGET_TOGGLE_TASK = "com.example.lifeos.ACTION_WIDGET_TOGGLE_TASK"
 
         // Row container IDs (4 interlocking rows: 3 + 2 + 3 + 2)
@@ -204,7 +215,13 @@ class QuickRemindersWidgetProvider : AppWidgetProvider() {
         val habits = db.habitDao().getHabitsForProfileList(activeProfileId)
         val projects = db.projectDao().getAllProjectsForProfileList(activeProfileId)
         val waterLog = db.waterLogDao().getWaterLogForProfile(activeProfileId, todayIso)
-        val waterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
+        val fallbackWaterGoal = try { prefs.waterGoalMl.first() } catch (_: Exception) { 2000 }
+        val profileSurveyGoal = try {
+            db.profileSurveyDao().getSurveyForProfile(activeProfileId)?.dailyWaterGoalMl?.takeIf { it > 0 }
+        } catch (_: Exception) {
+            null
+        }
+        val waterGoal = (profileSurveyGoal ?: fallbackWaterGoal).coerceAtLeast(1)
         val activeChallenge = db.challengeDao().getChallengeForProfile(activeProfileId)
         val challengeLogs = activeChallenge?.let { JsonMappers.parseChallengeDailyLogs(it.dailyLogsJson) }
         val todayChallengeLog = challengeLogs?.get(todayIso)
@@ -426,6 +443,15 @@ class QuickRemindersWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action
+        if (action == null || action !in ALLOWED_ACTIONS) {
+            android.util.Log.w("QuickRemindersWidget", "Rejected unapproved broadcast action: $action")
+            return
+        }
+        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            notifyDataChanged(context.applicationContext)
+            return
+        }
         super.onReceive(context, intent)
     }
 }
