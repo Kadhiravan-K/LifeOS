@@ -73,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -80,6 +81,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entities.ProfileSurveyEntity
+import com.example.ui.components.LifeTimePickerField
+import com.example.ui.components.formatTimeDisplay
+import com.example.ui.components.resolveIs24HourFormat
 
 /**
  * Requirement #19: Optional, skippable, locally stored onboarding and new-profile survey.
@@ -119,8 +123,14 @@ fun OnboardingSurveyScreen(
     var selectedSocialPlatform by rememberSaveable { mutableStateOf(initialSurvey?.discoverySocialPlatform ?: "") }
     var discoveryOtherDetail by rememberSaveable { mutableStateOf(initialSurvey?.discoveryOtherDetail ?: "") }
 
+    val context = LocalContext.current
+    val resolvedIs24Hour = remember(context) { resolveIs24HourFormat(context) }
+
     val buildSurveyResult = {
-        val parsedWater = waterGoalText.toIntOrNull()?.takeIf { it in ProfileSurveyEntity.MIN_WATER_GOAL_ML..ProfileSurveyEntity.MAX_WATER_GOAL_ML }
+        val parsedWater = when (val result = ProfileSurveyEntity.validateWaterGoalInput(waterGoalText)) {
+            is ProfileSurveyEntity.Companion.WaterGoalValidation.Valid -> result.ml
+            else -> null
+        }
         val resolvedGender = if (selectedGender == "Self-describe" && customGender.isNotBlank()) {
             customGender.trim().take(30)
         } else {
@@ -131,7 +141,7 @@ fun OnboardingSurveyScreen(
             profileId = profileId,
             displayName = displayName.trim().take(ProfileSurveyEntity.MAX_NAME_LENGTH).ifBlank { null },
             gender = resolvedGender,
-            sleepingTime = sleepingTime.ifBlank { null },
+            sleepingTime = ProfileSurveyEntity.normalizeSleepTime(sleepingTime),
             dailyWaterGoalMl = parsedWater,
             discoverySource = selectedDiscoverySource.ifBlank { null },
             discoverySocialPlatform = if (selectedDiscoverySource == "Social Media") selectedSocialPlatform.ifBlank { null } else null,
@@ -265,13 +275,13 @@ fun OnboardingSurveyScreen(
                         // Next or Complete button
                         Button(
                             onClick = {
-                                if (currentStep == 4 && waterGoalText.isNotBlank()) {
-                                    val num = waterGoalText.toIntOrNull()
-                                    if (num == null || num !in ProfileSurveyEntity.MIN_WATER_GOAL_ML..ProfileSurveyEntity.MAX_WATER_GOAL_ML) {
-                                        waterGoalError = "Enter 500 to 6000 ml"
-                                        return@Button
-                                    } else {
-                                        waterGoalError = null
+                                if (currentStep == 4) {
+                                    when (val validation = ProfileSurveyEntity.validateWaterGoalInput(waterGoalText)) {
+                                        is ProfileSurveyEntity.Companion.WaterGoalValidation.Invalid -> {
+                                            waterGoalError = validation.errorMessage
+                                            return@Button
+                                        }
+                                        else -> waterGoalError = null
                                     }
                                 }
 
@@ -396,7 +406,8 @@ fun OnboardingSurveyScreen(
                     )
                     3 -> SleepingTimeStep(
                         sleepingTime = sleepingTime,
-                        onSleepingTimeSelected = { sleepingTime = it }
+                        onSleepingTimeSelected = { sleepingTime = it },
+                        is24Hour = resolvedIs24Hour
                     )
                     4 -> WaterGoalStep(
                         waterGoalText = waterGoalText,
@@ -571,9 +582,13 @@ fun GenderStep(
 fun SleepingTimeStep(
     sleepingTime: String,
     onSleepingTimeSelected: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    is24Hour: Boolean = resolveIs24HourFormat(LocalContext.current)
 ) {
     val presets = listOf("21:30", "22:00", "22:30", "23:00", "23:30", "00:00")
+    val formattedSleepTime = remember(sleepingTime, is24Hour) {
+        formatTimeDisplay(sleepingTime, is24Hour)
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -596,25 +611,43 @@ fun SleepingTimeStep(
 
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "When do you go to sleep?",
+            text = "Usual sleep time",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Used to calibrate healthy bedtime reminders and automated quiet hours.",
+            text = "Optional schedule stored locally for this profile. No automatic alarms or reminders are created.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = if (sleepingTime.isNotBlank()) "Target Bedtime: $sleepingTime" else "No bedtime set (Optional)",
+            text = if (formattedSleepTime.isNotBlank()) "Usual sleep time: $formattedSleepTime" else "No sleep time set (Optional)",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.testTag("survey_sleep_display_value")
+        )
+
+        Spacer(modifier = Modifier.height(14.dp))
+        LifeTimePickerField(
+            time = sleepingTime.ifBlank { null },
+            onTimeSelected = { selected ->
+                onSleepingTimeSelected(ProfileSurveyEntity.normalizeSleepTime(selected).orEmpty())
+            },
+            onClear = if (sleepingTime.isNotBlank()) { { onSleepingTimeSelected("") } } else null,
+            label = "Usual sleep time",
+            placeholder = "Choose hour & minute (Optional)",
+            is24Hour = is24Hour,
+            defaultDialogTime = ProfileSurveyEntity.DEFAULT_SLEEP_PICKER_TIME,
+            dialogTitle = "Usual sleep time",
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("survey_sleep_time_picker_field")
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -630,7 +663,7 @@ fun SleepingTimeStep(
                     onClick = {
                         onSleepingTimeSelected(if (isSelected) "" else preset)
                     },
-                    label = { Text(preset) },
+                    label = { Text(formatTimeDisplay(preset, is24Hour)) },
                     leadingIcon = if (isSelected) {
                         { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
                     } else null,
@@ -669,14 +702,14 @@ fun WaterGoalStep(
 
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Daily Hydration Target",
+            text = "Daily hydration target",
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Recommended daily intake is between 1,500ml and 3,500ml. If skipped, default 2000ml is preserved.",
+            text = "Optional custom daily hydration target in mL (${ProfileSurveyEntity.MIN_WATER_GOAL_ML}–${ProfileSurveyEntity.MAX_WATER_GOAL_ML} mL). Leave blank to skip.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -686,17 +719,23 @@ fun WaterGoalStep(
         OutlinedTextField(
             value = waterGoalText,
             onValueChange = { text ->
-                val filtered = text.filter { it.isDigit() }
-                if (filtered.length <= 4) onWaterGoalChange(filtered)
+                if (text.length <= 8) onWaterGoalChange(text)
             },
-            label = { Text("Water Intake (ml)") },
-            placeholder = { Text("e.g. 2000") },
+            label = { Text("Daily hydration target (mL)") },
+            placeholder = { Text("Optional (e.g. 2000)") },
+            suffix = { Text("mL") },
             singleLine = true,
             isError = errorMessage != null,
             supportingText = if (errorMessage != null) {
-                { Text(errorMessage, color = MaterialTheme.colorScheme.error) }
+                {
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.testTag("survey_water_goal_error")
+                    )
+                }
             } else {
-                { Text("Allowed range: 500ml to 6000ml") }
+                { Text("Optional (${ProfileSurveyEntity.MIN_WATER_GOAL_ML} to ${ProfileSurveyEntity.MAX_WATER_GOAL_ML} mL)") }
             },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             shape = RoundedCornerShape(12.dp),

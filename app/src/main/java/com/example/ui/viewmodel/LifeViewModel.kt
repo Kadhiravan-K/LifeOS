@@ -527,6 +527,22 @@ class LifeViewModel(
         initialValue = null
     )
 
+    val activeProfileSleepTimeFlow: StateFlow<String?> = currentProfileSurveyFlow.map { survey ->
+        survey?.sleepingTime
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
+
+    val activeProfileHydrationTargetFlow: StateFlow<Int?> = currentProfileSurveyFlow.map { survey ->
+        survey?.dailyWaterGoalMl
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
+
     // --- Release 4 Collection 1: 5-Position Bottom Navigation Customization ---
     val bottomNavSlot2Flow: StateFlow<String> = preferences.bottomNavSlot2Flow.stateIn(
         scope = viewModelScope,
@@ -922,7 +938,12 @@ class LifeViewModel(
             initialValue = ThemeBackgroundConfig()
         )
 
-    val waterGoalFlow: StateFlow<Int> = preferences.waterGoalMl.stateIn(
+    val waterGoalFlow: StateFlow<Int> = combine(
+        currentProfileSurveyFlow,
+        preferences.waterGoalMl
+    ) { survey, globalGoal ->
+        survey?.dailyWaterGoalMl ?: globalGoal
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = 2000
@@ -946,7 +967,12 @@ class LifeViewModel(
         initialValue = "05:30"
     )
 
-    val bedTimeFlow: StateFlow<String> = preferences.bedTime.stateIn(
+    val bedTimeFlow: StateFlow<String> = combine(
+        currentProfileSurveyFlow,
+        preferences.bedTime
+    ) { survey, globalBedTime ->
+        survey?.sleepingTime ?: globalBedTime
+    }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = "21:30"
@@ -2758,9 +2784,39 @@ class LifeViewModel(
         }
     }
 
-    fun createProfile(name: String, emoji: String = "📁", colorHex: Long = 0xFF3B82F6, type: String = ProfileEntity.TYPE_CUSTOM) {
+    fun createProfile(
+        name: String,
+        emoji: String = "📁",
+        colorHex: Long = 0xFF3B82F6,
+        type: String = ProfileEntity.TYPE_CUSTOM,
+        sleepingTime: String? = null,
+        dailyWaterGoalMl: Int? = null
+    ) {
         viewModelScope.launch {
-            repository.createProfile(name, emoji, colorHex, type)
+            repository.createProfile(
+                name = name,
+                emoji = emoji,
+                colorHex = colorHex,
+                type = type,
+                sleepingTime = sleepingTime,
+                dailyWaterGoalMl = dailyWaterGoalMl
+            )
+            com.example.widgets.WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
+        }
+    }
+
+    fun updateProfileSleepAndHydration(
+        profileId: Long,
+        sleepingTime: String?,
+        dailyWaterGoalMl: Int?
+    ) {
+        viewModelScope.launch {
+            repository.updateProfileSleepAndHydration(
+                profileId = profileId,
+                sleepingTime = sleepingTime,
+                dailyWaterGoalMl = dailyWaterGoalMl,
+                todayIso = todayIso
+            )
             com.example.widgets.WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
         }
     }
@@ -2796,26 +2852,16 @@ class LifeViewModel(
                 repository.saveSurvey(survey)
                 dismissAppEntryProfileSelector()
 
-                // Sync user preferences if provided
+                // Sync display name only for the targeted profile; avoid leaking secondary profile values globally
                 survey.displayName?.let { name ->
                     if (name.isNotBlank()) {
-                        preferences.setUserName(name)
-                        val activeProfile = repository.getProfileById(survey.profileId)
-                        if (activeProfile != null) {
-                            repository.updateProfile(activeProfile.copy(name = name))
+                        if (survey.profileId == ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID) {
+                            preferences.setUserName(name)
                         }
-                    }
-                }
-
-                survey.dailyWaterGoalMl?.let { goal ->
-                    if (goal in com.example.data.local.entities.ProfileSurveyEntity.MIN_WATER_GOAL_ML..com.example.data.local.entities.ProfileSurveyEntity.MAX_WATER_GOAL_ML) {
-                        preferences.setWaterGoalMl(goal)
-                    }
-                }
-
-                survey.sleepingTime?.let { sleep ->
-                    if (sleep.isNotBlank()) {
-                        preferences.setBedTime(sleep)
+                        val targetProfile = repository.getProfileById(survey.profileId)
+                        if (targetProfile != null) {
+                            repository.updateProfile(targetProfile.copy(name = name))
+                        }
                     }
                 }
                 com.example.widgets.WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())

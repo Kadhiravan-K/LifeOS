@@ -261,6 +261,27 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`28,762,855` bytes, SHA-256: `21930E4B55A91BD46F0A9A830D11359FDE2EA76BA0DB81868440EF4F70DE99FF`).
 - **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
 
+---
+
+## 12. v4.0.1 Issue 14 — Sleep Schedule & Hydration Target Preferences
+
+**Branch:** `feat/issue-14-sleep-hydration-preferences`  
+**Verification Status:** **767/767 unit tests passed across 93 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 12.1 Profile Creation, Onboarding & Profile Settings Editing
+- **Validation & Normalization (`ProfileSurveyEntity.kt`, `LifeTimePicker.kt`)**: Added `WaterGoalValidation` / `validateWaterGoalInput` (`500..6000` mL optional range rejecting negative, zero, non-numeric, and out-of-range inputs without imposing a synthetic default) and `normalizeSleepTime` (`"HH:mm"` `Locale.ROOT`), plus `resolveIs24HourFormat` and enhanced `LifeTimePickerField` reusing Material 3 `LifeTimePickerDialog` (Confirm & Cancel).
+- **Profile Creation Dialog & Onboarding (`ProfileManagementDialogs.kt`, `OnboardingSurveyScreen.kt`, `AppEntryProfileSelectorScreen.kt`, `MainActivity.kt`)**: Added optional `"Usual sleep time"` (locale-aware 12/24-hour display, Confirm/Cancel, Clear, no automatic alarms) and `"Daily hydration target (mL)"` inputs via shared `ProfileSleepAndHydrationFields` to `CreateProfileDialog` and upgraded `SleepingTimeStep` & `WaterGoalStep` in `OnboardingSurveyScreen`.
+- **Profile Settings Editor (`SettingsScreen.kt`, `ProfileManagementDialogs.kt`)**: Updated the General Settings Workspace Card to display profile-scoped `"Usual sleep time"` and `"Daily hydration target"` regardless of full-survey completion and added `EditProfilePreferencesDialog` (`settings_edit_profile_preferences_btn`).
+
+### 12.2 Profile Isolation, Switching & No Automatic Alarms
+- **Profile-Scoped Reactivity (`LifeRepository.kt`, `LifeViewModel.kt`)**: Extended `createProfile(...)`, added `updateProfileSleepAndHydration(...)`, exposed `activeProfileSleepTimeFlow` and `activeProfileHydrationTargetFlow`, and updated `waterGoalFlow`, `bedTimeFlow`, `getWaterLogForDate(...)`, and `updateWaterGoal(...)` so switching profiles loads each profile's saved values while preserving existing profile preferences and creating zero automatic alarms or reminders.
+
+### 12.3 Regression & Artifacts
+- Added [`ProfileSleepHydrationPreferencesUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/ui/screens/profile/ProfileSleepHydrationPreferencesUnitTest.kt) (9/9 passing) verifying input validation, locale-aware 12/24h display formatting & system format resolution, picker Cancel behavior, Room restart persistence, `LifeViewModel` profile isolation/switching/editing, zero scheduled alarms, backup/restore round-trip, and six-theme Light/Dark Compose compatibility, alongside existing [`Release3Phase5Batch05CTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/Release3Phase5Batch05CTest.kt) (7/7) and [`Release3OnboardingLoopFixUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/Release3OnboardingLoopFixUnitTest.kt) (9/9 standalone).
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,004,895` bytes, SHA-256: `D842C1C3AA386142FBFE40F5B848404D5E4237032C3BE33A04979815B7C49B8F`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
+
 
 
 

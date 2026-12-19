@@ -83,7 +83,14 @@ fun AppEntryProfileSelectorScreen(
     showOnStartupPreference: Boolean,
     onProfileSelected: (Long) -> Unit,
     onEnterWorkspace: (Long) -> Unit,
-    onCreateProfile: (name: String, emoji: String, colorHex: Long, type: String) -> Unit,
+    onCreateProfile: (
+        name: String,
+        emoji: String,
+        colorHex: Long,
+        type: String,
+        sleepingTime: String?,
+        dailyWaterGoalMl: Int?
+    ) -> Unit,
     onToggleShowOnStartup: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -266,9 +273,9 @@ fun AppEntryProfileSelectorScreen(
     if (showCreateDialog) {
         CreateProfileDialog(
             onDismiss = { showCreateDialog = false },
-            onConfirm = { name, emoji, colorHex, type ->
+            onConfirm = { name, emoji, colorHex, type, sleepingTime, dailyWaterGoalMl ->
                 showCreateDialog = false
-                onCreateProfile(name, emoji, colorHex, type)
+                onCreateProfile(name, emoji, colorHex, type, sleepingTime, dailyWaterGoalMl)
             }
         )
     }

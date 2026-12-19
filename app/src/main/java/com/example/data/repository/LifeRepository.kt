@@ -5,6 +5,7 @@ import com.example.data.local.entities.ChallengeEntity
 import com.example.data.local.entities.HabitEntity
 import com.example.data.local.entities.HoneycombShortcutEntity
 import com.example.data.local.entities.ProfileEntity
+import com.example.data.local.entities.ProfileSurveyEntity
 import com.example.data.local.entities.TaskEntity
 import com.example.data.local.entities.WaterLogEntity
 import com.example.data.preferences.UserPreferences
@@ -166,7 +167,9 @@ class LifeRepository(
         name: String,
         emoji: String = "📁",
         colorHex: Long = 0xFF3B82F6,
-        type: String = ProfileEntity.TYPE_CUSTOM
+        type: String = ProfileEntity.TYPE_CUSTOM,
+        sleepingTime: String? = null,
+        dailyWaterGoalMl: Int? = null
     ): Long {
         val currentCount = profileDao.getProfileCount()
         val profile = ProfileEntity(
@@ -177,7 +180,62 @@ class LifeRepository(
             orderIndex = currentCount,
             isDefault = false
         )
-        return profileDao.insertProfile(profile)
+        val newId = profileDao.insertProfile(profile)
+        val normalizedSleep = ProfileSurveyEntity.normalizeSleepTime(sleepingTime)
+        val validatedWater = dailyWaterGoalMl?.takeIf {
+            it in ProfileSurveyEntity.MIN_WATER_GOAL_ML..ProfileSurveyEntity.MAX_WATER_GOAL_ML
+        }
+        if (normalizedSleep != null || validatedWater != null) {
+            val now = System.currentTimeMillis()
+            profileSurveyDao.insertOrUpdateSurvey(
+                ProfileSurveyEntity(
+                    profileId = newId,
+                    sleepingTime = normalizedSleep,
+                    dailyWaterGoalMl = validatedWater,
+                    isCompleted = false,
+                    isSkipped = false,
+                    updatedAt = now
+                )
+            )
+        }
+        return newId
+    }
+
+    /**
+     * Updates optional profile-scoped usual sleep time ("HH:mm") and daily hydration target (mL)
+     * without altering onboarding completion flags, other profiles, or creating automatic alarms.
+     */
+    suspend fun updateProfileSleepAndHydration(
+        profileId: Long,
+        sleepingTime: String?,
+        dailyWaterGoalMl: Int?,
+        todayIso: String = DateUtils.todayString()
+    ) {
+        ensureProfileExists(profileId)
+        val existing = profileSurveyDao.getSurveyForProfile(profileId)
+        val normalizedSleep = ProfileSurveyEntity.normalizeSleepTime(sleepingTime)
+        val validatedWater = dailyWaterGoalMl?.takeIf {
+            it in ProfileSurveyEntity.MIN_WATER_GOAL_ML..ProfileSurveyEntity.MAX_WATER_GOAL_ML
+        }
+        val updatedSurvey = (existing ?: ProfileSurveyEntity(
+            profileId = profileId,
+            isCompleted = false,
+            isSkipped = false
+        )).copy(
+            sleepingTime = normalizedSleep,
+            dailyWaterGoalMl = validatedWater,
+            updatedAt = System.currentTimeMillis()
+        )
+        profileSurveyDao.insertOrUpdateSurvey(updatedSurvey)
+
+        if (validatedWater != null) {
+            val existingLog = waterLogDao.getWaterLogForProfile(profileId, todayIso)
+            if (existingLog != null) {
+                waterLogDao.insertOrUpdateWaterLog(
+                    existingLog.copy(goalMl = validatedWater, updatedAt = System.currentTimeMillis())
+                )
+            }
+        }
     }
 
     suspend fun deleteProfile(id: Long): Boolean {
@@ -1126,8 +1184,18 @@ class LifeRepository(
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     fun getWaterLogForDate(dateIso: String): Flow<WaterLogEntity> {
         return activeProfileIdFlow.flatMapLatest { profileId ->
-            waterLogDao.getWaterLogForProfileFlow(profileId, dateIso).map { log ->
-                log ?: WaterLogEntity(dateIso = dateIso, amountMl = 0, goalMl = 2000, profileId = profileId)
+            combine(
+                waterLogDao.getWaterLogForProfileFlow(profileId, dateIso),
+                profileSurveyDao.getSurveyForProfileFlow(profileId),
+                preferences.waterGoalMl
+            ) { log, survey, globalGoal ->
+                val resolvedGoal = survey?.dailyWaterGoalMl ?: globalGoal
+                log ?: WaterLogEntity(
+                    dateIso = dateIso,
+                    amountMl = 0,
+                    goalMl = resolvedGoal,
+                    profileId = profileId
+                )
             }
         }
     }
@@ -1154,8 +1222,26 @@ class LifeRepository(
     }
 
     suspend fun updateWaterGoal(goalMl: Int, dateIso: String) {
-        preferences.setWaterGoalMl(goalMl)
         val profileId = getActiveProfileId()
+        if (profileId == ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID) {
+            preferences.setWaterGoalMl(goalMl)
+        }
+        val existingSurvey = profileSurveyDao.getSurveyForProfile(profileId)
+        val validSurveyGoal = goalMl.takeIf {
+            it in ProfileSurveyEntity.MIN_WATER_GOAL_ML..ProfileSurveyEntity.MAX_WATER_GOAL_ML
+        }
+        if (validSurveyGoal != null) {
+            profileSurveyDao.insertOrUpdateSurvey(
+                (existingSurvey ?: ProfileSurveyEntity(
+                    profileId = profileId,
+                    isCompleted = false,
+                    isSkipped = false
+                )).copy(
+                    dailyWaterGoalMl = validSurveyGoal,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+        }
         val current = waterLogDao.getWaterLogForProfile(profileId, dateIso)
         if (current != null) {
             waterLogDao.insertOrUpdateWaterLog(current.copy(goalMl = goalMl, updatedAt = System.currentTimeMillis()))

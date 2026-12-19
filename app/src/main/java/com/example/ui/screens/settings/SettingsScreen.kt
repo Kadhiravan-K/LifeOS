@@ -30,6 +30,7 @@ import com.example.ui.components.EmojiInputDialog
 import com.example.ui.components.HoneycombProfileSelector
 import com.example.ui.screens.profile.CreateProfileDialog
 import com.example.ui.screens.profile.DeleteProfileConfirmationDialog
+import com.example.ui.screens.profile.EditProfilePreferencesDialog
 import com.example.data.local.entities.ProfileEntity
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -370,7 +371,12 @@ fun SettingsScreen(
     var showProfileEmojiDialog by remember { mutableStateOf(false) }
     var showSurveyDialog by remember { mutableStateOf(false) }
     var showCreateProfileDialog by remember { mutableStateOf(false) }
+    var showEditProfilePreferencesDialog by remember { mutableStateOf(false) }
     var profileToDelete by remember { mutableStateOf<ProfileEntity?>(null) }
+    val resolvedIs24Hour = com.example.ui.components.resolveIs24HourFormat(
+        androidx.compose.ui.platform.LocalContext.current,
+        clockFormat
+    )
     var viewingLegalDoc by remember { mutableStateOf<String?>(null) }
 
     var tempWakeUp by remember { mutableStateOf(wakeUpTime) }
@@ -573,29 +579,42 @@ fun SettingsScreen(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Text(
-                            text = "Onboarding Survey & Preferences",
+                            text = "Profile Preferences & Survey",
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
+                        val sleepSummary = currentSurvey?.sleepingTime?.let {
+                            com.example.ui.components.formatTimeDisplay(it, resolvedIs24Hour).ifBlank { it }
+                        } ?: "Not set (Optional)"
+                        val hydrationSummary = currentSurvey?.dailyWaterGoalMl?.let { "$it mL" } ?: "Not set (Optional)"
+
                         Text(
-                            text = if (currentSurvey != null && currentSurvey?.isCompleted == true && currentSurvey?.isSkipped == false) {
-                                buildString {
-                                    append("• Gender: ${currentSurvey?.gender ?: "Unspecified"}\n")
-                                    append("• Target Bedtime: ${currentSurvey?.sleepingTime ?: "Unspecified"}\n")
-                                    append("• Daily Water Goal: ${currentSurvey?.dailyWaterGoalMl?.let { "$it ml" } ?: "Default (2000 ml)"}\n")
+                            text = buildString {
+                                append("• Usual sleep time: $sleepSummary\n")
+                                append("• Daily hydration target: $hydrationSummary")
+                                if (currentSurvey?.isCompleted == true && currentSurvey?.isSkipped == false) {
+                                    append("\n• Gender: ${currentSurvey?.gender ?: "Unspecified"}\n")
                                     append("• Discovery: ${currentSurvey?.discoverySource ?: "Unspecified"}")
                                 }
-                            } else {
-                                "Survey is optional and not completed for this profile."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("settings_profile_prefs_summary")
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
+
+                        OutlinedButton(
+                            onClick = { showEditProfilePreferencesDialog = true },
+                            modifier = Modifier.fillMaxWidth().testTag("settings_edit_profile_preferences_btn")
+                        ) {
+                            Text("Edit Sleep & Hydration Preferences")
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2285,9 +2304,39 @@ fun SettingsScreen(
     if (showCreateProfileDialog) {
         CreateProfileDialog(
             onDismiss = { showCreateProfileDialog = false },
-            onConfirm = { name, emoji, colorHex, type ->
-                viewModel.createProfile(name, emoji, colorHex, type)
+            is24Hour = resolvedIs24Hour,
+            onConfirm = { name, emoji, colorHex, type, sleepingTime, dailyWaterGoalMl ->
+                viewModel.createProfile(
+                    name = name,
+                    emoji = emoji,
+                    colorHex = colorHex,
+                    type = type,
+                    sleepingTime = sleepingTime,
+                    dailyWaterGoalMl = dailyWaterGoalMl
+                )
                 showCreateProfileDialog = false
+            }
+        )
+    }
+
+    if (showEditProfilePreferencesDialog) {
+        val activeProfileForPrefs = allProfiles.firstOrNull { it.id == activeProfileId }
+            ?: allProfiles.firstOrNull()
+            ?: ProfileEntity.createDefaultPersonal()
+        EditProfilePreferencesDialog(
+            profileName = activeProfileForPrefs.name,
+            profileEmoji = activeProfileForPrefs.emoji,
+            initialSleepingTime = currentSurvey?.sleepingTime,
+            initialWaterGoalMl = currentSurvey?.dailyWaterGoalMl,
+            is24Hour = resolvedIs24Hour,
+            onDismiss = { showEditProfilePreferencesDialog = false },
+            onConfirm = { sleepingTime, dailyWaterGoalMl ->
+                viewModel.updateProfileSleepAndHydration(
+                    profileId = activeProfileId,
+                    sleepingTime = sleepingTime,
+                    dailyWaterGoalMl = dailyWaterGoalMl
+                )
+                showEditProfilePreferencesDialog = false
             }
         )
     }

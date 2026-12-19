@@ -217,8 +217,15 @@ class MainActivity : FragmentActivity() {
                                     viewModel.switchProfile(id)
                                     viewModel.dismissAppEntryProfileSelector()
                                 },
-                                onCreateProfile = { name, emoji, colorHex, type ->
-                                    viewModel.createProfile(name, emoji, colorHex, type)
+                                onCreateProfile = { name, emoji, colorHex, type, sleepingTime, dailyWaterGoalMl ->
+                                    viewModel.createProfile(
+                                        name = name,
+                                        emoji = emoji,
+                                        colorHex = colorHex,
+                                        type = type,
+                                        sleepingTime = sleepingTime,
+                                        dailyWaterGoalMl = dailyWaterGoalMl
+                                    )
                                 },
                                 onToggleShowOnStartup = { show ->
                                     viewModel.setShowProfileSelectorOnLaunch(show)

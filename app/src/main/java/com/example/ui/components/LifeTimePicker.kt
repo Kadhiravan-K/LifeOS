@@ -61,6 +61,32 @@ val DefaultTimePresets = listOf(
 )
 
 /**
+ * Validates and normalizes a "HH:mm" 24-hour time string into locale-independent "%02d:%02d".
+ * Returns null when blank or malformed.
+ */
+fun normalizeTime24hOrNull(time: String?): String? {
+    if (time.isNullOrBlank()) return null
+    val parts = time.trim().split(":")
+    if (parts.size != 2) return null
+    val hour = parts[0].toIntOrNull() ?: return null
+    val minute = parts[1].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return String.format(Locale.ROOT, "%02d:%02d", hour, minute)
+}
+
+/**
+ * Resolves 12-hour vs 24-hour display mode respecting explicit app clock overrides
+ * ("12h" / "24h") and otherwise delegating to Android's locale/system 24-hour setting.
+ */
+fun resolveIs24HourFormat(context: android.content.Context, clockFormatPref: String? = null): Boolean {
+    return when (clockFormatPref) {
+        "24h" -> true
+        "12h" -> false
+        else -> DateFormat.is24HourFormat(context)
+    }
+}
+
+/**
  * Parses a "HH:mm" string into an (hour, minute) pair.
  * Safely defaults to (9, 0) if unparseable.
  */
@@ -78,8 +104,8 @@ fun parseTimeToHourMinute(time: String?): Pair<Int, Int> {
  * E.g., "14:30" -> "2:30 PM" (12h) or "14:30" (24h).
  */
 fun formatTimeDisplay(time: String?, is24Hour: Boolean): String {
-    if (time.isNullOrBlank()) return ""
-    val (hour, minute) = parseTimeToHourMinute(time)
+    val normalized = normalizeTime24hOrNull(time) ?: return ""
+    val (hour, minute) = parseTimeToHourMinute(normalized)
     return if (is24Hour) {
         String.format(Locale.ROOT, "%02d:%02d", hour, minute)
     } else {
@@ -285,7 +311,9 @@ fun LifeTimePickerField(
     placeholder: String = "Pick time",
     is24Hour: Boolean = DateFormat.is24HourFormat(LocalContext.current),
     onClear: (() -> Unit)? = null,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    defaultDialogTime: String = "09:00",
+    dialogTitle: String = "Select $label"
 ) {
     var showDialog by remember { mutableStateOf(false) }
 
@@ -344,13 +372,13 @@ fun LifeTimePickerField(
 
     if (showDialog) {
         LifeTimePickerDialog(
-            initialTime = time ?: "09:00",
+            initialTime = normalizeTime24hOrNull(time) ?: defaultDialogTime,
             onConfirm = { selected ->
                 onTimeSelected(selected)
                 showDialog = false
             },
             onDismiss = { showDialog = false },
-            title = "Select $label",
+            title = dialogTitle,
             is24Hour = is24Hour
         )
     }
