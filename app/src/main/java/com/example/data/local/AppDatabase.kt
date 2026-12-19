@@ -1416,6 +1416,56 @@ val MIGRATION_23_24 = object : Migration(23, 24) {
     }
 }
 
+/**
+ * Migration 24 -> 25:
+ * Add profile-isolated `life_milestones` and `life_dreams` tables for Life Roadmap (Issue 17).
+ */
+val MIGRATION_24_25 = object : Migration(24, 25) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `life_milestones` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `targetDateIso` TEXT,
+                `timeHorizon` TEXT NOT NULL,
+                `status` TEXT NOT NULL,
+                `progressPercent` INTEGER NOT NULL,
+                `notes` TEXT NOT NULL,
+                `linkedProjectId` INTEGER,
+                `linkedPlanId` INTEGER,
+                `sourceDreamId` INTEGER,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_life_milestones_profileId` ON `life_milestones` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_life_milestones_linkedProjectId` ON `life_milestones` (`linkedProjectId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_life_milestones_linkedPlanId` ON `life_milestones` (`linkedPlanId`)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `life_dreams` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `desiredHorizon` TEXT NOT NULL,
+                `targetDateIso` TEXT,
+                `notes` TEXT NOT NULL,
+                `inspiration` TEXT NOT NULL,
+                `convertedMilestoneId` INTEGER,
+                `convertedPlanId` INTEGER,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_life_dreams_profileId` ON `life_dreams` (`profileId`)")
+    }
+}
+
 @Database(
     entities = [
         ProfileEntity::class,
@@ -1434,6 +1484,8 @@ val MIGRATION_23_24 = object : Migration(23, 24) {
         com.example.data.local.entities.PlanEntity::class,
         com.example.data.local.entities.PlanMilestoneEntity::class,
         com.example.data.local.entities.PlanTaskCrossRef::class,
+        com.example.data.local.entities.LifeMilestoneEntity::class,
+        com.example.data.local.entities.LifeDreamEntity::class,
         com.example.data.local.entities.GamificationProfileEntity::class,
         com.example.data.local.entities.XpEventEntity::class,
         com.example.data.local.entities.AchievementEntity::class,
@@ -1466,7 +1518,7 @@ val MIGRATION_23_24 = object : Migration(23, 24) {
         com.example.data.local.entities.ShiftAssignmentEntity::class,
         com.example.data.local.entities.GiveGetTransactionEntity::class
     ],
-    version = 24,
+    version = 25,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1483,6 +1535,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun taskReminderDao(): TaskReminderDao
     abstract fun trashDao(): com.example.data.local.dao.TrashDao
     abstract fun planDao(): com.example.data.local.dao.PlanDao
+    abstract fun lifeRoadmapDao(): com.example.data.local.dao.LifeRoadmapDao
     abstract fun gamificationDao(): com.example.data.local.dao.GamificationDao
     abstract fun medicationDao(): com.example.data.local.dao.MedicationDao
     abstract fun trackerDao(): com.example.data.local.dao.TrackerDao
@@ -1544,7 +1597,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_20_21,
                         MIGRATION_21_22,
                         MIGRATION_22_23,
-                        MIGRATION_23_24
+                        MIGRATION_23_24,
+                        MIGRATION_24_25
                     )
                     .build()
                 INSTANCE = instance

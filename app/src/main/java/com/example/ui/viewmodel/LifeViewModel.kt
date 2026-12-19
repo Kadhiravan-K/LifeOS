@@ -72,6 +72,9 @@ import com.example.billing.SubscriptionProduct
 import com.example.domain.model.PlanItem
 import com.example.domain.model.PlanLevel
 import com.example.domain.model.PlanMilestone
+import com.example.domain.model.LifeDream
+import com.example.domain.model.LifeMilestone
+import com.example.domain.model.LifeMilestoneStatus
 import com.example.domain.model.TrashItem
 import com.example.domain.model.GamificationProfile
 import com.example.domain.model.HunterRank
@@ -3326,6 +3329,76 @@ class LifeViewModel(
     }
     fun deletePlan(id: Long) = viewModelScope.launch { repository.deletePlan(id) }
     fun getMilestonesForPlan(planId: Long) = repository.getMilestonesForPlan(planId)
+
+    // --- Issue 17: Life Roadmap (Life Milestones & Dreams) ---
+    val lifeMilestonesFlow: StateFlow<List<LifeMilestone>> = repository.lifeMilestonesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val lifeDreamsFlow: StateFlow<List<LifeDream>> = repository.lifeDreamsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    fun saveLifeMilestone(milestone: LifeMilestone, onComplete: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val id = repository.saveLifeMilestone(milestone.copy(profileId = activeProfileIdFlow.value))
+            onComplete(id)
+        }
+    }
+
+    fun cycleLifeMilestoneStatus(milestone: LifeMilestone) {
+        val nextStatus = milestone.status.nextQuickStatus()
+        val nextProgress = when (nextStatus) {
+            LifeMilestoneStatus.ACHIEVED -> 100
+            LifeMilestoneStatus.PLANNED -> if (milestone.progressPercent == 100) 0 else milestone.progressPercent
+            else -> milestone.progressPercent
+        }
+        saveLifeMilestone(milestone.copy(status = nextStatus, progressPercent = nextProgress))
+    }
+
+    fun deleteLifeMilestone(id: Long) {
+        viewModelScope.launch { repository.deleteLifeMilestone(id) }
+    }
+
+    fun saveLifeDream(dream: LifeDream, onComplete: (Long) -> Unit = {}) {
+        viewModelScope.launch {
+            val id = repository.saveLifeDream(dream.copy(profileId = activeProfileIdFlow.value))
+            onComplete(id)
+        }
+    }
+
+    fun deleteLifeDream(id: Long) {
+        viewModelScope.launch { repository.deleteLifeDream(id) }
+    }
+
+    fun convertDreamToMilestone(
+        dreamId: Long,
+        targetDateIso: String? = null,
+        linkedProjectId: Long? = null,
+        linkedPlanId: Long? = null,
+        onComplete: (Long?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val id = repository.convertDreamToMilestone(dreamId, targetDateIso, linkedProjectId, linkedPlanId)
+            onComplete(id)
+        }
+    }
+
+    fun convertDreamToPlan(
+        dreamId: Long,
+        level: PlanLevel,
+        targetDateIso: String? = null,
+        onComplete: (Long?) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val id = repository.convertDreamToPlan(dreamId, level, targetDateIso)
+            onComplete(id)
+        }
+    }
 
     // --- Phase 3 Master: Gamification & Rewards ---
     val gamificationProfile: StateFlow<GamificationProfile> = repository.gamificationProfileFlow.stateIn(

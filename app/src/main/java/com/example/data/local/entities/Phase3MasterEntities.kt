@@ -139,3 +139,51 @@ data class RewardRedemptionEntity(
     val coinsSpent: Int,
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Entity(
+    tableName = "life_milestones",
+    indices = [
+        Index("profileId"),
+        Index("linkedProjectId"),
+        Index("linkedPlanId")
+    ]
+)
+data class LifeMilestoneEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val profileId: Long = 1,
+    val title: String,
+    val description: String = "",
+    val category: String = "Personal",
+    val targetDateIso: String? = null,
+    val timeHorizon: String = "THIS_YEAR",
+    val status: String = "PLANNED",
+    val progressPercent: Int = 0,
+    val notes: String = "",
+    val linkedProjectId: Long? = null,
+    val linkedPlanId: Long? = null,
+    val sourceDreamId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+@Entity(
+    tableName = "life_dreams",
+    indices = [Index("profileId")]
+)
+data class LifeDreamEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val profileId: Long = 1,
+    val title: String,
+    val description: String = "",
+    val category: String = "Personal",
+    val desiredHorizon: String = "ONE_TO_THREE_YEARS",
+    val targetDateIso: String? = null,
+    val notes: String = "",
+    val inspiration: String = "",
+    val convertedMilestoneId: Long? = null,
+    val convertedPlanId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)

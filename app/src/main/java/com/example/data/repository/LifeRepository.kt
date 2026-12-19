@@ -83,7 +83,13 @@ import com.example.domain.model.PlanItem
 import com.example.domain.model.PlanLevel
 import com.example.domain.model.PlanMilestone
 import com.example.domain.model.PlanStatus
+import com.example.domain.model.LifeDream
+import com.example.domain.model.LifeMilestone
+import com.example.domain.model.LifeMilestoneStatus
+import com.example.domain.model.RoadmapTimeHorizon
 import com.example.domain.model.TrashItem
+import com.example.data.local.entities.LifeDreamEntity
+import com.example.data.local.entities.LifeMilestoneEntity
 import com.example.domain.model.GamificationProfile
 import com.example.domain.model.HunterRank
 import com.example.domain.model.AchievementItem
@@ -133,6 +139,7 @@ class LifeRepository(
     private val labelDao = database.labelDao()
     private val trashDao = database.trashDao()
     private val planDao = database.planDao()
+    private val lifeRoadmapDao = database.lifeRoadmapDao()
     private val gamificationDao = database.gamificationDao()
     private val medicationDao = database.medicationDao()
     private val profileSurveyDao = database.profileSurveyDao()
@@ -258,6 +265,8 @@ class LifeRepository(
             planDao.deleteAllPlanTaskCrossRefsForProfile(id)
             planDao.deleteAllPlanTaskCrossRefsForProfileTasks(id)
             planDao.deleteAllPlansForProfile(id)
+            lifeRoadmapDao.deleteAllMilestonesForProfile(id)
+            lifeRoadmapDao.deleteAllDreamsForProfile(id)
             trackerRepository.deleteAllTrackersForProfile(id)
             subscriptionRepository.deleteAllSubscriptionsForProfile(id)
             medicationDao.deleteAllMedicationsForProfile(id)
@@ -318,6 +327,8 @@ class LifeRepository(
                             planDao.deleteAllMilestonesForProfile(profileId)
                             planDao.deleteAllPlanTaskCrossRefsForProfile(profileId)
                             planDao.deleteAllPlansForProfile(profileId)
+                            lifeRoadmapDao.deleteAllMilestonesForProfile(profileId)
+                            lifeRoadmapDao.deleteAllDreamsForProfile(profileId)
                         }
                         ResetCategory.SHIFTS -> {
                             shiftDao.deleteAllShiftsForProfile(profileId)
@@ -2059,6 +2070,226 @@ class LifeRepository(
     fun getMilestonesForPlan(planId: Long): Flow<List<PlanMilestone>> = planDao.getMilestonesForPlan(planId).map { list ->
         list.map { PlanMilestone(it.id, it.planId, it.title, it.isCompleted, it.orderIndex) }
     }
+
+    // --- LIFE ROADMAP REPOSITORY (Profile-Scoped Life Milestones & Dreams, Issue 17) ---
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val lifeMilestonesFlow: Flow<List<LifeMilestone>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        lifeRoadmapDao.getMilestonesForProfile(profileId).map { list -> list.map { it.toDomainModel() } }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val lifeDreamsFlow: Flow<List<LifeDream>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        lifeRoadmapDao.getDreamsForProfile(profileId).map { list -> list.map { it.toDomainModel() } }
+    }
+
+    suspend fun getLifeMilestonesForProfileList(profileId: Long): List<LifeMilestone> {
+        return lifeRoadmapDao.getMilestonesForProfileList(profileId).map { it.toDomainModel() }
+    }
+
+    suspend fun getLifeDreamsForProfileList(profileId: Long): List<LifeDream> {
+        return lifeRoadmapDao.getDreamsForProfileList(profileId).map { it.toDomainModel() }
+    }
+
+    suspend fun saveLifeMilestone(milestone: LifeMilestone): Long {
+        val cleanTitle = milestone.title.trim()
+        require(cleanTitle.isNotEmpty()) { "Milestone title cannot be blank" }
+        val effectiveProfileId = if (milestone.profileId > 0) milestone.profileId else getActiveProfileId()
+        val now = System.currentTimeMillis()
+        val clampedProgress = milestone.progressPercent.coerceIn(0, 100)
+        val normalizedDate = milestone.targetDateIso?.trim()?.ifBlank { null }
+        val entity = LifeMilestoneEntity(
+            id = milestone.id,
+            profileId = effectiveProfileId,
+            title = cleanTitle,
+            description = milestone.description.trim(),
+            category = milestone.category.trim().ifBlank { "Personal" },
+            targetDateIso = normalizedDate,
+            timeHorizon = milestone.timeHorizon.name,
+            status = milestone.status.name,
+            progressPercent = if (milestone.status == LifeMilestoneStatus.ACHIEVED && clampedProgress < 100) 100 else clampedProgress,
+            notes = milestone.notes.trim(),
+            linkedProjectId = milestone.linkedProjectId,
+            linkedPlanId = milestone.linkedPlanId,
+            sourceDreamId = milestone.sourceDreamId,
+            createdAt = if (milestone.id == 0L) now else milestone.createdAt,
+            updatedAt = now
+        )
+        return if (milestone.id == 0L) {
+            lifeRoadmapDao.insertMilestone(entity)
+        } else {
+            lifeRoadmapDao.updateMilestone(entity)
+            milestone.id
+        }
+    }
+
+    suspend fun deleteLifeMilestone(id: Long) {
+        lifeRoadmapDao.deleteMilestoneById(id)
+    }
+
+    suspend fun saveLifeDream(dream: LifeDream): Long {
+        val cleanTitle = dream.title.trim()
+        require(cleanTitle.isNotEmpty()) { "Dream title cannot be blank" }
+        val effectiveProfileId = if (dream.profileId > 0) dream.profileId else getActiveProfileId()
+        val now = System.currentTimeMillis()
+        val normalizedDate = dream.targetDateIso?.trim()?.ifBlank { null }
+        val entity = LifeDreamEntity(
+            id = dream.id,
+            profileId = effectiveProfileId,
+            title = cleanTitle,
+            description = dream.description.trim(),
+            category = dream.category.trim().ifBlank { "Personal" },
+            desiredHorizon = dream.desiredHorizon.name,
+            targetDateIso = normalizedDate,
+            notes = dream.notes.trim(),
+            inspiration = dream.inspiration.trim(),
+            convertedMilestoneId = dream.convertedMilestoneId,
+            convertedPlanId = dream.convertedPlanId,
+            createdAt = if (dream.id == 0L) now else dream.createdAt,
+            updatedAt = now
+        )
+        return if (dream.id == 0L) {
+            lifeRoadmapDao.insertDream(entity)
+        } else {
+            lifeRoadmapDao.updateDream(entity)
+            dream.id
+        }
+    }
+
+    suspend fun deleteLifeDream(id: Long) {
+        lifeRoadmapDao.deleteDreamById(id)
+    }
+
+    /**
+     * Explicitly converts a Dream into an actionable Life Milestone without auto-generating tasks
+     * or duplicating an existing converted milestone link.
+     */
+    suspend fun convertDreamToMilestone(
+        dreamId: Long,
+        targetDateIso: String? = null,
+        linkedProjectId: Long? = null,
+        linkedPlanId: Long? = null
+    ): Long? {
+        return database.withTransaction {
+            val dream = lifeRoadmapDao.getDreamById(dreamId) ?: return@withTransaction null
+            val existingMilestoneId = dream.convertedMilestoneId
+            if (existingMilestoneId != null && lifeRoadmapDao.getMilestoneById(existingMilestoneId) != null) {
+                return@withTransaction existingMilestoneId
+            }
+            val now = System.currentTimeMillis()
+            val combinedNotes = buildString {
+                if (dream.notes.isNotBlank()) append(dream.notes.trim())
+                if (dream.inspiration.isNotBlank()) {
+                    if (isNotEmpty()) append("\n\n")
+                    append("Inspiration: ${dream.inspiration.trim()}")
+                }
+            }
+            val milestoneId = lifeRoadmapDao.insertMilestone(
+                LifeMilestoneEntity(
+                    profileId = dream.profileId,
+                    title = dream.title,
+                    description = dream.description,
+                    category = dream.category,
+                    targetDateIso = targetDateIso?.trim()?.ifBlank { null } ?: dream.targetDateIso,
+                    timeHorizon = dream.desiredHorizon,
+                    status = LifeMilestoneStatus.PLANNED.name,
+                    progressPercent = 0,
+                    notes = combinedNotes,
+                    linkedProjectId = linkedProjectId,
+                    linkedPlanId = linkedPlanId,
+                    sourceDreamId = dream.id,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            lifeRoadmapDao.updateDream(dream.copy(convertedMilestoneId = milestoneId, updatedAt = now))
+            milestoneId
+        }
+    }
+
+    /**
+     * Explicitly converts a Dream into a Planning Horizon record without auto-generating tasks
+     * or duplicating an existing converted plan link.
+     */
+    suspend fun convertDreamToPlan(
+        dreamId: Long,
+        level: PlanLevel,
+        targetDateIso: String? = null
+    ): Long? {
+        return database.withTransaction {
+            val dream = lifeRoadmapDao.getDreamById(dreamId) ?: return@withTransaction null
+            val existingPlanId = dream.convertedPlanId
+            if (existingPlanId != null && planDao.getPlanById(existingPlanId) != null) {
+                return@withTransaction existingPlanId
+            }
+            val now = System.currentTimeMillis()
+            val today = DateUtils.todayString()
+            val resolvedTargetDate = targetDateIso?.trim()?.ifBlank { null }
+                ?: dream.targetDateIso
+                ?: when (level) {
+                    PlanLevel.DAILY -> today
+                    PlanLevel.WEEKLY -> DateUtils.addDays(today, 7)
+                    PlanLevel.MONTHLY -> DateUtils.addMonths(today, 1)
+                    PlanLevel.QUARTERLY -> DateUtils.addDays(today, 90)
+                    PlanLevel.YEARLY -> DateUtils.addYears(today, 1)
+                }
+            val description = buildString {
+                if (dream.description.isNotBlank()) append(dream.description.trim())
+                if (dream.inspiration.isNotBlank()) {
+                    if (isNotEmpty()) append("\n\n")
+                    append("Inspiration: ${dream.inspiration.trim()}")
+                }
+            }
+            val planId = planDao.insertPlan(
+                PlanEntity(
+                    profileId = dream.profileId,
+                    title = dream.title,
+                    description = description,
+                    level = level.name,
+                    startDateIso = today,
+                    targetDateIso = resolvedTargetDate,
+                    status = PlanStatus.ACTIVE.name,
+                    createdAt = now,
+                    updatedAt = now
+                )
+            )
+            lifeRoadmapDao.updateDream(dream.copy(convertedPlanId = planId, updatedAt = now))
+            planId
+        }
+    }
+
+    private fun LifeMilestoneEntity.toDomainModel() = LifeMilestone(
+        id = id,
+        profileId = profileId,
+        title = title,
+        description = description,
+        category = category,
+        targetDateIso = targetDateIso,
+        timeHorizon = RoadmapTimeHorizon.fromString(timeHorizon),
+        status = LifeMilestoneStatus.fromString(status),
+        progressPercent = progressPercent.coerceIn(0, 100),
+        notes = notes,
+        linkedProjectId = linkedProjectId,
+        linkedPlanId = linkedPlanId,
+        sourceDreamId = sourceDreamId,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+
+    private fun LifeDreamEntity.toDomainModel() = LifeDream(
+        id = id,
+        profileId = profileId,
+        title = title,
+        description = description,
+        category = category,
+        desiredHorizon = RoadmapTimeHorizon.fromString(desiredHorizon),
+        targetDateIso = targetDateIso,
+        notes = notes,
+        inspiration = inspiration,
+        convertedMilestoneId = convertedMilestoneId,
+        convertedPlanId = convertedPlanId,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
 
     // --- GAMIFICATION REPOSITORY (Profile-Scoped) ---
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

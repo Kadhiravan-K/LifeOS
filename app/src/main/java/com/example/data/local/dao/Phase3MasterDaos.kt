@@ -8,6 +8,8 @@ import androidx.room.Transaction
 import androidx.room.Update
 import com.example.data.local.entities.AchievementEntity
 import com.example.data.local.entities.GamificationProfileEntity
+import com.example.data.local.entities.LifeDreamEntity
+import com.example.data.local.entities.LifeMilestoneEntity
 import com.example.data.local.entities.PlanEntity
 import com.example.data.local.entities.PlanMilestoneEntity
 import com.example.data.local.entities.PlanTaskCrossRef
@@ -249,4 +251,69 @@ interface GamificationDao {
 
     @Query("SELECT * FROM reward_redemptions ORDER BY timestamp DESC LIMIT 50")
     fun getRecentRedemptions(): Flow<List<RewardRedemptionEntity>>
+}
+
+@Dao
+interface LifeRoadmapDao {
+    // Life Milestones
+    @Query("SELECT * FROM life_milestones WHERE profileId = :profileId ORDER BY updatedAt DESC, createdAt DESC")
+    fun getMilestonesForProfile(profileId: Long): Flow<List<LifeMilestoneEntity>>
+
+    @Query("SELECT * FROM life_milestones WHERE profileId = :profileId ORDER BY updatedAt DESC, createdAt DESC")
+    suspend fun getMilestonesForProfileList(profileId: Long): List<LifeMilestoneEntity>
+
+    @Query("SELECT * FROM life_milestones ORDER BY updatedAt DESC, createdAt DESC")
+    suspend fun getAllMilestonesList(): List<LifeMilestoneEntity>
+
+    @Query("SELECT * FROM life_milestones WHERE id = :id LIMIT 1")
+    suspend fun getMilestoneById(id: Long): LifeMilestoneEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMilestone(milestone: LifeMilestoneEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertMilestones(milestones: List<LifeMilestoneEntity>)
+
+    @Update
+    suspend fun updateMilestone(milestone: LifeMilestoneEntity)
+
+    @Query("DELETE FROM life_milestones WHERE id = :id")
+    suspend fun deleteMilestoneById(id: Long)
+
+    @Query("DELETE FROM life_milestones WHERE profileId = :profileId")
+    suspend fun deleteAllMilestonesForProfile(profileId: Long)
+
+    @Query("DELETE FROM life_milestones")
+    suspend fun deleteAllMilestones()
+
+    // Life Dreams
+    @Query("SELECT * FROM life_dreams WHERE profileId = :profileId ORDER BY updatedAt DESC, createdAt DESC")
+    fun getDreamsForProfile(profileId: Long): Flow<List<LifeDreamEntity>>
+
+    @Query("SELECT * FROM life_dreams WHERE profileId = :profileId ORDER BY updatedAt DESC, createdAt DESC")
+    suspend fun getDreamsForProfileList(profileId: Long): List<LifeDreamEntity>
+
+    @Query("SELECT * FROM life_dreams ORDER BY updatedAt DESC, createdAt DESC")
+    suspend fun getAllDreamsList(): List<LifeDreamEntity>
+
+    @Query("SELECT * FROM life_dreams WHERE id = :id LIMIT 1")
+    suspend fun getDreamById(id: Long): LifeDreamEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDream(dream: LifeDreamEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertDreams(dreams: List<LifeDreamEntity>)
+
+    @Update
+    suspend fun updateDream(dream: LifeDreamEntity)
+
+    @Query("DELETE FROM life_dreams WHERE id = :id")
+    suspend fun deleteDreamById(id: Long)
+
+    @Query("DELETE FROM life_dreams WHERE profileId = :profileId")
+    suspend fun deleteAllDreamsForProfile(profileId: Long)
+
+    @Query("DELETE FROM life_dreams")
+    suspend fun deleteAllDreams()
 }

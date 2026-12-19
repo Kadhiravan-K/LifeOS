@@ -281,6 +281,27 @@ During fresh installation and launch testing, two separate uncaught initializati
 - **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,004,895` bytes, SHA-256: `D842C1C3AA386142FBFE40F5B848404D5E4237032C3BE33A04979815B7C49B8F`).
 - **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
 
+---
+
+## 13. v4.0.1 Issue 17 — Life Roadmap (Life Milestones & Dreams)
+
+**Branch:** `feat/issue-17-life-roadmap`  
+**Verification Status:** **774/774 unit tests passed across 94 test suites (`testDebugUnitTest`: 0 failures, 0 errors, 0 skipped)**, `compileDebugKotlin`, `lintDebug`, and `assembleDebug` all exited with code 0.
+
+### 13.1 Domain, Room Schema & Persistence Architecture
+- **Models & Entities ([`Phase3MasterModels.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/domain/model/Phase3MasterModels.kt), [`Phase3MasterEntities.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/local/entities/Phase3MasterEntities.kt))**: Added `LifeMilestone`, `LifeDream`, `RoadmapTimeHorizon`, `LifeMilestoneStatus`, `RoadmapCategories`, and Room entities `LifeMilestoneEntity` (`life_milestones`) & `LifeDreamEntity` (`life_dreams`) while preserving existing `PlanEntity` and `PlanMilestoneEntity` checklist records.
+- **DAO, Migration & Backup ([`Phase3MasterDaos.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/local/dao/Phase3MasterDaos.kt), [`AppDatabase.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/local/AppDatabase.kt), [`DataExportImportManager.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/backup/DataExportImportManager.kt))**: Added `LifeRoadmapDao`, non-destructive `MIGRATION_24_25` (AppDatabase v25, schema `25.json`), profile-scoped reset/delete cleanup, and backup/restore round-trip support (`"life_milestones"`, `"life_dreams"`).
+- **Repository & ViewModel ([`LifeRepository.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/data/repository/LifeRepository.kt), [`LifeViewModel.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/viewmodel/LifeViewModel.kt))**: Exposed `lifeMilestonesFlow`, `lifeDreamsFlow`, CRUD operations, and explicit idempotent conversions (`convertDreamToMilestone`, `convertDreamToPlan`) that keep dreams independent until converted and never auto-generate tasks or deadlines.
+
+### 13.2 Multi-Horizon Planning Integration & UI
+- **Life Roadmap Navigation & Differentiation ([`PlanningScreen.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/screens/planning/PlanningScreen.kt), [`LifeRoadmapComponents.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/main/java/com/example/ui/screens/planning/LifeRoadmapComponents.kt))**: Added `PlanningBoardTab.ROADMAP` (`ScrollableTabRow` alongside Daily, Weekly, Monthly, Yearly), `LifeRoadmapBoard` with distinct Life Milestone (`primary` accent, `Flag`, sharp `12.dp` cards, progress indicator, project/plan link chips) and Dream (`tertiary` accent, `AutoAwesome`, soft `20.dp` cards, inspiration callout, explicit `ConvertDreamDialog`) sections, plus Monthly & Yearly horizon integration via `HorizonRoadmapMilestonesSection` across all 6 themes (Light & Dark).
+
+### 13.3 Regression & Artifacts
+- Added [`LifeRoadmapUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/ui/screens/planning/LifeRoadmapUnitTest.kt) (7/7 passing) alongside [`Release3Phase4UnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/Release3Phase4UnitTest.kt), [`Release4BackupRestoreV2UnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/data/backup/Release4BackupRestoreV2UnitTest.kt), and [`ResetDataRepositoryIsolationUnitTest.kt`](file:///c:/Users/thewi/Projects/Software/Open%20soursed/LifeOS/app/src/test/java/com/example/data/repository/ResetDataRepositoryIsolationUnitTest.kt).
+- **Generated Debug APK**: `app/build/outputs/apk/debug/app-debug.apk` (`30,018,391` bytes, SHA-256: `1E6DFE49014DC93FF0F0A9F3621ED92DCB0A742597ECC1B56043A7E02B94D85C`).
+- **Physical Device Status**: Not executed (`adb` unavailable and no connected Android device in environment).
+
+
 
 
 

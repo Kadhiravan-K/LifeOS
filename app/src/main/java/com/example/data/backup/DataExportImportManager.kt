@@ -16,6 +16,8 @@ import com.example.data.local.entities.HoneycombShortcutEntity
 import com.example.data.local.entities.InventoryAdjustmentEntity
 import com.example.data.local.entities.LabelEntity
 import com.example.data.local.entities.LearningCategoryEntity
+import com.example.data.local.entities.LifeDreamEntity
+import com.example.data.local.entities.LifeMilestoneEntity
 import com.example.data.local.entities.McpAuditLogEntity
 import com.example.data.local.entities.McpServerEntity
 import com.example.data.local.entities.MedicationDoseEntity
@@ -985,6 +987,51 @@ object DataExportImportManager {
         }
         root.put("glossary_learning_associations", learningAssociationsArr)
 
+        // 38c. Life Roadmap: Life Milestones & Dreams (Issue 17)
+        val lifeMilestones = database.lifeRoadmapDao().getAllMilestonesList()
+        val lifeMilestonesArr = JSONArray()
+        lifeMilestones.forEach { m ->
+            lifeMilestonesArr.put(JSONObject().apply {
+                put("id", m.id)
+                put("profileId", m.profileId)
+                put("title", m.title)
+                put("description", m.description)
+                put("category", m.category)
+                put("targetDateIso", m.targetDateIso ?: JSONObject.NULL)
+                put("timeHorizon", m.timeHorizon)
+                put("status", m.status)
+                put("progressPercent", m.progressPercent)
+                put("notes", m.notes)
+                put("linkedProjectId", m.linkedProjectId ?: JSONObject.NULL)
+                put("linkedPlanId", m.linkedPlanId ?: JSONObject.NULL)
+                put("sourceDreamId", m.sourceDreamId ?: JSONObject.NULL)
+                put("createdAt", m.createdAt)
+                put("updatedAt", m.updatedAt)
+            })
+        }
+        root.put("life_milestones", lifeMilestonesArr)
+
+        val lifeDreams = database.lifeRoadmapDao().getAllDreamsList()
+        val lifeDreamsArr = JSONArray()
+        lifeDreams.forEach { d ->
+            lifeDreamsArr.put(JSONObject().apply {
+                put("id", d.id)
+                put("profileId", d.profileId)
+                put("title", d.title)
+                put("description", d.description)
+                put("category", d.category)
+                put("desiredHorizon", d.desiredHorizon)
+                put("targetDateIso", d.targetDateIso ?: JSONObject.NULL)
+                put("notes", d.notes)
+                put("inspiration", d.inspiration)
+                put("convertedMilestoneId", d.convertedMilestoneId ?: JSONObject.NULL)
+                put("convertedPlanId", d.convertedPlanId ?: JSONObject.NULL)
+                put("createdAt", d.createdAt)
+                put("updatedAt", d.updatedAt)
+            })
+        }
+        root.put("life_dreams", lifeDreamsArr)
+
         // 39. MCP Servers
         val mcpServers = database.mcpDao().getAllServers()
         entityCounts["mcp_servers"] = mcpServers.size
@@ -1216,6 +1263,8 @@ object DataExportImportManager {
                 database.planDao().clearAllPlanTaskCrossRefs()
                 database.planDao().deleteAllMilestones()
                 database.planDao().deleteAllPlans()
+                database.lifeRoadmapDao().deleteAllMilestones()
+                database.lifeRoadmapDao().deleteAllDreams()
                 database.trashDao().clearTrash()
                 database.taskReminderDao().deleteAllReminders()
                 database.labelDao().clearAllTaskLabelCrossRefs()
@@ -2153,6 +2202,57 @@ object DataExportImportManager {
                         ))
                     }
                     database.glossaryDao().insertAssociations(list)
+                }
+
+                // 38c. Life Roadmap: Life Milestones & Dreams
+                val lifeMilestonesArr = root.optJSONArray("life_milestones")
+                if (lifeMilestonesArr != null) {
+                    val list = mutableListOf<LifeMilestoneEntity>()
+                    for (i in 0 until lifeMilestonesArr.length()) {
+                        val obj = lifeMilestonesArr.getJSONObject(i)
+                        list.add(LifeMilestoneEntity(
+                            id = obj.optLong("id", 0L),
+                            profileId = obj.optLong("profileId", 1L),
+                            title = obj.getString("title"),
+                            description = obj.optString("description", ""),
+                            category = obj.optString("category", "Personal"),
+                            targetDateIso = if (obj.isNull("targetDateIso")) null else obj.optString("targetDateIso"),
+                            timeHorizon = obj.optString("timeHorizon", "THIS_YEAR"),
+                            status = obj.optString("status", "PLANNED"),
+                            progressPercent = obj.optInt("progressPercent", 0),
+                            notes = obj.optString("notes", ""),
+                            linkedProjectId = if (obj.isNull("linkedProjectId")) null else obj.optLong("linkedProjectId"),
+                            linkedPlanId = if (obj.isNull("linkedPlanId")) null else obj.optLong("linkedPlanId"),
+                            sourceDreamId = if (obj.isNull("sourceDreamId")) null else obj.optLong("sourceDreamId"),
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                        ))
+                    }
+                    database.lifeRoadmapDao().insertMilestones(list)
+                }
+
+                val lifeDreamsArr = root.optJSONArray("life_dreams")
+                if (lifeDreamsArr != null) {
+                    val list = mutableListOf<LifeDreamEntity>()
+                    for (i in 0 until lifeDreamsArr.length()) {
+                        val obj = lifeDreamsArr.getJSONObject(i)
+                        list.add(LifeDreamEntity(
+                            id = obj.optLong("id", 0L),
+                            profileId = obj.optLong("profileId", 1L),
+                            title = obj.getString("title"),
+                            description = obj.optString("description", ""),
+                            category = obj.optString("category", "Personal"),
+                            desiredHorizon = obj.optString("desiredHorizon", "ONE_TO_THREE_YEARS"),
+                            targetDateIso = if (obj.isNull("targetDateIso")) null else obj.optString("targetDateIso"),
+                            notes = obj.optString("notes", ""),
+                            inspiration = obj.optString("inspiration", ""),
+                            convertedMilestoneId = if (obj.isNull("convertedMilestoneId")) null else obj.optLong("convertedMilestoneId"),
+                            convertedPlanId = if (obj.isNull("convertedPlanId")) null else obj.optLong("convertedPlanId"),
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                        ))
+                    }
+                    database.lifeRoadmapDao().insertDreams(list)
                 }
 
                 // 39. MCP Servers

@@ -184,3 +184,100 @@ object DefaultRewards {
         RewardItem(title = "Outdoor Adventure / Trip", description = "Hike, explore a new coffee shop, or weekend roadtrip", coinCost = 200, iconEmoji = "🏕️")
     )
 }
+
+// --- Issue 17: Life Roadmap (Life Milestones & Dreams) ---
+
+enum class RoadmapTimeHorizon(val displayName: String, val badge: String) {
+    THIS_MONTH("This Month", "1M"),
+    THIS_QUARTER("This Quarter", "3M"),
+    THIS_YEAR("This Year", "1Y"),
+    ONE_TO_THREE_YEARS("1–3 Years", "1–3Y"),
+    FIVE_PLUS_YEARS("5+ Years", "5Y+"),
+    SOMEDAY("Someday", "∞");
+
+    fun toSuggestedPlanLevel(): PlanLevel {
+        return when (this) {
+            THIS_MONTH -> PlanLevel.MONTHLY
+            THIS_QUARTER -> PlanLevel.QUARTERLY
+            else -> PlanLevel.YEARLY
+        }
+    }
+
+    companion object {
+        fun fromString(value: String?): RoadmapTimeHorizon {
+            return entries.find { it.name.equals(value, ignoreCase = true) } ?: THIS_YEAR
+        }
+    }
+}
+
+enum class LifeMilestoneStatus(val displayName: String) {
+    PLANNED("Planned"),
+    IN_PROGRESS("In Progress"),
+    ACHIEVED("Achieved"),
+    PAUSED("Paused");
+
+    fun nextQuickStatus(): LifeMilestoneStatus {
+        return when (this) {
+            PLANNED -> IN_PROGRESS
+            IN_PROGRESS -> ACHIEVED
+            ACHIEVED -> PLANNED
+            PAUSED -> IN_PROGRESS
+        }
+    }
+
+    companion object {
+        fun fromString(value: String?): LifeMilestoneStatus {
+            return entries.find { it.name.equals(value, ignoreCase = true) } ?: PLANNED
+        }
+    }
+}
+
+object RoadmapCategories {
+    val presets = listOf(
+        "Career",
+        "Health & Fitness",
+        "Learning",
+        "Finance",
+        "Personal",
+        "Relationships",
+        "Creative",
+        "Impact"
+    )
+}
+
+data class LifeMilestone(
+    val id: Long = 0,
+    val profileId: Long = 1,
+    val title: String,
+    val description: String = "",
+    val category: String = "Personal",
+    val targetDateIso: String? = null,
+    val timeHorizon: RoadmapTimeHorizon = RoadmapTimeHorizon.THIS_YEAR,
+    val status: LifeMilestoneStatus = LifeMilestoneStatus.PLANNED,
+    val progressPercent: Int = 0,
+    val notes: String = "",
+    val linkedProjectId: Long? = null,
+    val linkedPlanId: Long? = null,
+    val sourceDreamId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
+data class LifeDream(
+    val id: Long = 0,
+    val profileId: Long = 1,
+    val title: String,
+    val description: String = "",
+    val category: String = "Personal",
+    val desiredHorizon: RoadmapTimeHorizon = RoadmapTimeHorizon.ONE_TO_THREE_YEARS,
+    val targetDateIso: String? = null,
+    val notes: String = "",
+    val inspiration: String = "",
+    val convertedMilestoneId: Long? = null,
+    val convertedPlanId: Long? = null,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis()
+) {
+    val isConverted: Boolean
+        get() = convertedMilestoneId != null || convertedPlanId != null
+}

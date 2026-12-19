@@ -58,6 +58,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -81,11 +82,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.HabitItem
+import com.example.domain.model.LifeDream
+import com.example.domain.model.LifeMilestone
 import com.example.domain.model.PlanItem
 import com.example.domain.model.PlanLevel
 import com.example.domain.model.PlanMilestone
 import com.example.domain.model.PlanStatus
 import com.example.domain.model.RecurrenceType
+import com.example.domain.model.RoadmapTimeHorizon
 import com.example.domain.model.TaskItem
 import com.example.domain.model.TaskPriority
 import com.example.domain.recurrence.RecurrenceEngine
@@ -107,7 +111,8 @@ enum class PlanningBoardTab(val title: String, val emoji: String, val level: Pla
     DAILY("Daily", "☀️", PlanLevel.DAILY),
     WEEKLY("Weekly", "📅", PlanLevel.WEEKLY),
     MONTHLY("Monthly", "🗓️", PlanLevel.MONTHLY),
-    YEARLY("Yearly", "🌟", PlanLevel.YEARLY);
+    YEARLY("Yearly", "🌟", PlanLevel.YEARLY),
+    ROADMAP("Roadmap", "🗺️", PlanLevel.YEARLY);
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -120,6 +125,9 @@ fun PlanningScreen(
     val plans by viewModel.allPlansFlow.collectAsStateWithLifecycle()
     val allTasks by viewModel.allTasks.collectAsStateWithLifecycle()
     val habits by viewModel.habits.collectAsStateWithLifecycle()
+    val allProjects by viewModel.allProjects.collectAsStateWithLifecycle()
+    val lifeMilestones by viewModel.lifeMilestonesFlow.collectAsStateWithLifecycle()
+    val lifeDreams by viewModel.lifeDreamsFlow.collectAsStateWithLifecycle()
 
     var activeTab by remember { mutableStateOf(PlanningBoardTab.DAILY) }
     var selectedDateIso by remember { mutableStateOf(DateUtils.todayString()) }
@@ -127,20 +135,34 @@ fun PlanningScreen(
     var planToEdit by remember { mutableStateOf<PlanItem?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
 
+    var milestoneToEdit by remember { mutableStateOf<LifeMilestone?>(null) }
+    var showMilestoneDialog by remember { mutableStateOf(false) }
+    var dreamToEdit by remember { mutableStateOf<LifeDream?>(null) }
+    var showDreamDialog by remember { mutableStateOf(false) }
+    var dreamToConvert by remember { mutableStateOf<LifeDream?>(null) }
+
     val todayIso = remember { DateUtils.todayString() }
 
     Scaffold(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = {
-                    planToEdit = null
-                    showCreateDialog = true
+                    if (activeTab == PlanningBoardTab.ROADMAP) {
+                        milestoneToEdit = null
+                        showMilestoneDialog = true
+                    } else {
+                        planToEdit = null
+                        showCreateDialog = true
+                    }
                 },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("fab_create_plan")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Add Goal / Plan")
+                Icon(
+                    Icons.Default.Add,
+                    contentDescription = if (activeTab == PlanningBoardTab.ROADMAP) "Add Life Milestone" else "Add Goal / Plan"
+                )
             }
         },
         modifier = modifier.fillMaxSize()
@@ -169,42 +191,45 @@ fun PlanningScreen(
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Four-Horizon Execution Boards",
+                        text = "Multi-Horizon Execution & Life Roadmap",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            // Period Navigator
-            PlanningPeriodNavigator(
-                activeTab = activeTab,
-                selectedDateIso = selectedDateIso,
-                todayIso = todayIso,
-                onPrevious = {
-                    selectedDateIso = when (activeTab) {
-                        PlanningBoardTab.DAILY -> DateUtils.addDays(selectedDateIso, -1)
-                        PlanningBoardTab.WEEKLY -> DateUtils.addDays(selectedDateIso, -7)
-                        PlanningBoardTab.MONTHLY -> DateUtils.addMonths(selectedDateIso, -1)
-                        PlanningBoardTab.YEARLY -> DateUtils.addYears(selectedDateIso, -1)
+            // Period Navigator (only shown on date-scoped boards)
+            if (activeTab != PlanningBoardTab.ROADMAP) {
+                PlanningPeriodNavigator(
+                    activeTab = activeTab,
+                    selectedDateIso = selectedDateIso,
+                    todayIso = todayIso,
+                    onPrevious = {
+                        selectedDateIso = when (activeTab) {
+                            PlanningBoardTab.DAILY -> DateUtils.addDays(selectedDateIso, -1)
+                            PlanningBoardTab.WEEKLY -> DateUtils.addDays(selectedDateIso, -7)
+                            PlanningBoardTab.MONTHLY -> DateUtils.addMonths(selectedDateIso, -1)
+                            PlanningBoardTab.YEARLY, PlanningBoardTab.ROADMAP -> DateUtils.addYears(selectedDateIso, -1)
+                        }
+                    },
+                    onNext = {
+                        selectedDateIso = when (activeTab) {
+                            PlanningBoardTab.DAILY -> DateUtils.addDays(selectedDateIso, 1)
+                            PlanningBoardTab.WEEKLY -> DateUtils.addDays(selectedDateIso, 7)
+                            PlanningBoardTab.MONTHLY -> DateUtils.addMonths(selectedDateIso, 1)
+                            PlanningBoardTab.YEARLY, PlanningBoardTab.ROADMAP -> DateUtils.addYears(selectedDateIso, 1)
+                        }
+                    },
+                    onJumpToCurrent = {
+                        selectedDateIso = todayIso
                     }
-                },
-                onNext = {
-                    selectedDateIso = when (activeTab) {
-                        PlanningBoardTab.DAILY -> DateUtils.addDays(selectedDateIso, 1)
-                        PlanningBoardTab.WEEKLY -> DateUtils.addDays(selectedDateIso, 7)
-                        PlanningBoardTab.MONTHLY -> DateUtils.addMonths(selectedDateIso, 1)
-                        PlanningBoardTab.YEARLY -> DateUtils.addYears(selectedDateIso, 1)
-                    }
-                },
-                onJumpToCurrent = {
-                    selectedDateIso = todayIso
-                }
-            )
+                )
+            }
 
             // Board Tab Switcher
-            TabRow(
+            ScrollableTabRow(
                 selectedTabIndex = activeTab.ordinal,
+                edgePadding = 8.dp,
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth().testTag("planning_tabs")
@@ -303,6 +328,9 @@ fun PlanningScreen(
                             todayIso = todayIso,
                             plans = plans,
                             allTasks = allTasks,
+                            lifeMilestones = lifeMilestones,
+                            onCycleLifeMilestoneStatus = { viewModel.cycleLifeMilestoneStatus(it) },
+                            onOpenRoadmap = { activeTab = PlanningBoardTab.ROADMAP },
                             onToggleTask = { taskId, dateIso ->
                                 viewModel.toggleTaskCompletion(taskId, dateIso)
                             },
@@ -327,6 +355,9 @@ fun PlanningScreen(
                         YearlyPlanningBoard(
                             selectedDateIso = selectedDateIso,
                             plans = plans,
+                            lifeMilestones = lifeMilestones,
+                            onCycleLifeMilestoneStatus = { viewModel.cycleLifeMilestoneStatus(it) },
+                            onOpenRoadmap = { activeTab = PlanningBoardTab.ROADMAP },
                             onTogglePlanStatus = { plan ->
                                 val nextStatus = if (plan.status == PlanStatus.COMPLETED) PlanStatus.ACTIVE else PlanStatus.COMPLETED
                                 viewModel.updatePlan(plan.copy(status = nextStatus))
@@ -341,6 +372,35 @@ fun PlanningScreen(
                             onDeletePlan = { planId ->
                                 viewModel.deletePlan(planId)
                             }
+                        )
+                    }
+
+                    PlanningBoardTab.ROADMAP -> {
+                        LifeRoadmapBoard(
+                            milestones = lifeMilestones,
+                            dreams = lifeDreams,
+                            projects = allProjects,
+                            plans = plans,
+                            onAddMilestone = {
+                                milestoneToEdit = null
+                                showMilestoneDialog = true
+                            },
+                            onEditMilestone = { ms ->
+                                milestoneToEdit = ms
+                                showMilestoneDialog = true
+                            },
+                            onCycleMilestoneStatus = { viewModel.cycleLifeMilestoneStatus(it) },
+                            onDeleteMilestone = { id -> viewModel.deleteLifeMilestone(id) },
+                            onAddDream = {
+                                dreamToEdit = null
+                                showDreamDialog = true
+                            },
+                            onEditDream = { d ->
+                                dreamToEdit = d
+                                showDreamDialog = true
+                            },
+                            onDeleteDream = { id -> viewModel.deleteLifeDream(id) },
+                            onConvertDream = { d -> dreamToConvert = d }
                         )
                     }
                 }
@@ -395,6 +455,68 @@ fun PlanningScreen(
             }
         )
     }
+
+    if (showMilestoneDialog) {
+        CreateEditLifeMilestoneDialog(
+            initialMilestone = milestoneToEdit,
+            projects = allProjects,
+            plans = plans,
+            onDismiss = {
+                showMilestoneDialog = false
+                milestoneToEdit = null
+            },
+            onSave = { milestone ->
+                viewModel.saveLifeMilestone(milestone) {
+                    showMilestoneDialog = false
+                    milestoneToEdit = null
+                }
+            }
+        )
+    }
+
+    if (showDreamDialog) {
+        CreateEditLifeDreamDialog(
+            initialDream = dreamToEdit,
+            onDismiss = {
+                showDreamDialog = false
+                dreamToEdit = null
+            },
+            onSave = { dream ->
+                viewModel.saveLifeDream(dream) {
+                    showDreamDialog = false
+                    dreamToEdit = null
+                }
+            }
+        )
+    }
+
+    dreamToConvert?.let { pendingDream ->
+        ConvertDreamDialog(
+            dream = pendingDream,
+            projects = allProjects,
+            plans = plans,
+            onDismiss = { dreamToConvert = null },
+            onConvertToMilestone = { targetDateIso, linkedProjectId, linkedPlanId ->
+                viewModel.convertDreamToMilestone(
+                    dreamId = pendingDream.id,
+                    targetDateIso = targetDateIso,
+                    linkedProjectId = linkedProjectId,
+                    linkedPlanId = linkedPlanId
+                ) {
+                    dreamToConvert = null
+                }
+            },
+            onConvertToPlan = { level, targetDateIso ->
+                viewModel.convertDreamToPlan(
+                    dreamId = pendingDream.id,
+                    level = level,
+                    targetDateIso = targetDateIso
+                ) {
+                    dreamToConvert = null
+                }
+            }
+        )
+    }
 }
 
 /**
@@ -424,7 +546,7 @@ fun PlanningPeriodNavigator(
             PlanningBoardTab.MONTHLY -> {
                 DateUtils.formatMonthYear(selectedDateIso)
             }
-            PlanningBoardTab.YEARLY -> {
+            PlanningBoardTab.YEARLY, PlanningBoardTab.ROADMAP -> {
                 "Year ${DateUtils.getYear(selectedDateIso)}"
             }
         }
@@ -440,7 +562,7 @@ fun PlanningPeriodNavigator(
             PlanningBoardTab.MONTHLY -> {
                 selectedDateIso.take(7) == todayIso.take(7)
             }
-            PlanningBoardTab.YEARLY -> {
+            PlanningBoardTab.YEARLY, PlanningBoardTab.ROADMAP -> {
                 selectedDateIso.take(4) == todayIso.take(4)
             }
         }
@@ -496,7 +618,7 @@ fun PlanningPeriodNavigator(
                             PlanningBoardTab.DAILY -> "Today"
                             PlanningBoardTab.WEEKLY -> "This Week"
                             PlanningBoardTab.MONTHLY -> "This Month"
-                            PlanningBoardTab.YEARLY -> "This Year"
+                            PlanningBoardTab.YEARLY, PlanningBoardTab.ROADMAP -> "This Year"
                         },
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -913,6 +1035,9 @@ fun MonthlyPlanningBoard(
     todayIso: String,
     plans: List<PlanItem>,
     allTasks: List<TaskItem>,
+    lifeMilestones: List<LifeMilestone> = emptyList(),
+    onCycleLifeMilestoneStatus: (LifeMilestone) -> Unit = {},
+    onOpenRoadmap: () -> Unit = {},
     onToggleTask: (taskId: Long, dateIso: String) -> Unit,
     onTogglePlanStatus: (PlanItem) -> Unit,
     onToggleMilestone: (milestoneId: Long, isDone: Boolean) -> Unit,
@@ -944,6 +1069,14 @@ fun MonthlyPlanningBoard(
     val recurringObligations = remember(allTasks, currentMonthPrefix) {
         allTasks.filter { task ->
             !task.isArchived && task.recurrenceType != RecurrenceType.NONE
+        }
+    }
+
+    val monthlyPlanIds = remember(monthlyPlans) { monthlyPlans.map { it.id }.toSet() }
+    val monthRoadmapMilestones = remember(lifeMilestones, currentMonthPrefix, monthlyPlanIds) {
+        lifeMilestones.filter { ms ->
+            (ms.targetDateIso?.startsWith(currentMonthPrefix) == true) ||
+                (ms.linkedPlanId != null && ms.linkedPlanId in monthlyPlanIds)
         }
     }
 
@@ -1122,6 +1255,17 @@ fun MonthlyPlanningBoard(
             }
         }
 
+        if (monthRoadmapMilestones.isNotEmpty()) {
+            item {
+                HorizonRoadmapMilestonesSection(
+                    sectionTitle = "🗺️ Roadmap Milestones This Month",
+                    milestones = monthRoadmapMilestones,
+                    onCycleStatus = onCycleLifeMilestoneStatus,
+                    onOpenRoadmap = onOpenRoadmap
+                )
+            }
+        }
+
         item { Spacer(modifier = Modifier.height(72.dp)) }
     }
 }
@@ -1134,6 +1278,9 @@ fun MonthlyPlanningBoard(
 fun YearlyPlanningBoard(
     selectedDateIso: String,
     plans: List<PlanItem>,
+    lifeMilestones: List<LifeMilestone> = emptyList(),
+    onCycleLifeMilestoneStatus: (LifeMilestone) -> Unit = {},
+    onOpenRoadmap: () -> Unit = {},
     onTogglePlanStatus: (PlanItem) -> Unit,
     onToggleMilestone: (milestoneId: Long, isDone: Boolean) -> Unit,
     onEditPlan: (PlanItem) -> Unit,
@@ -1152,6 +1299,15 @@ fun YearlyPlanningBoard(
     // All milestones across yearly goals
     val allYearlyMilestones = remember(yearlyPlans) {
         yearlyPlans.flatMap { it.milestones }
+    }
+
+    val yearlyPlanIds = remember(yearlyPlans) { yearlyPlans.map { it.id }.toSet() }
+    val yearlyRoadmapMilestones = remember(lifeMilestones, currentYear, yearlyPlanIds) {
+        lifeMilestones.filter { ms ->
+            (ms.targetDateIso?.startsWith("$currentYear-") == true) ||
+                ms.timeHorizon == RoadmapTimeHorizon.THIS_YEAR ||
+                (ms.linkedPlanId != null && ms.linkedPlanId in yearlyPlanIds)
+        }
     }
 
     val totalGoals = yearlyPlans.size
@@ -1263,6 +1419,17 @@ fun YearlyPlanningBoard(
                         )
                     }
                 }
+            }
+        }
+
+        if (yearlyRoadmapMilestones.isNotEmpty()) {
+            item {
+                HorizonRoadmapMilestonesSection(
+                    sectionTitle = "🗺️ Life Roadmap Milestones ($currentYear)",
+                    milestones = yearlyRoadmapMilestones,
+                    onCycleStatus = onCycleLifeMilestoneStatus,
+                    onOpenRoadmap = onOpenRoadmap
+                )
             }
         }
 
