@@ -1368,6 +1368,54 @@ val MIGRATION_22_23 = object : Migration(22, 23) {
     }
 }
 
+/**
+ * Migration 23 -> 24:
+ * Add independent purchase & extensible learning-planner columns to `glossary_user_data`,
+ * and create profile-isolated `learning_categories` and `glossary_learning_associations` tables (Issue 11).
+ */
+val MIGRATION_23_24 = object : Migration(23, 24) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `glossary_user_data` ADD COLUMN `isPurchased` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `glossary_user_data` ADD COLUMN `purchasedAt` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `glossary_user_data` ADD COLUMN `learningStatus` TEXT NOT NULL DEFAULT 'NOT_STARTED'")
+        db.execSQL("ALTER TABLE `glossary_user_data` ADD COLUMN `studyGoal` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `glossary_user_data` ADD COLUMN `practiceCount` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `glossary_user_data` ADD COLUMN `lastPracticedAt` INTEGER NOT NULL DEFAULT 0")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `learning_categories` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `normalizedKey` TEXT NOT NULL,
+                `isBuiltIn` INTEGER NOT NULL DEFAULT 0,
+                `createdAt` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_learning_categories_profileId` ON `learning_categories` (`profileId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_learning_categories_profileId_normalizedKey` ON `learning_categories` (`profileId`, `normalizedKey`)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `glossary_learning_associations` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `termId` INTEGER NOT NULL,
+                `categoryId` INTEGER NOT NULL,
+                `plannedNotes` TEXT NOT NULL DEFAULT '',
+                `createdAt` INTEGER NOT NULL,
+                FOREIGN KEY(`profileId`) REFERENCES `profiles`(`id`) ON DELETE CASCADE,
+                FOREIGN KEY(`termId`) REFERENCES `glossary_items`(`id`) ON DELETE CASCADE,
+                FOREIGN KEY(`categoryId`) REFERENCES `learning_categories`(`id`) ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_glossary_learning_associations_profileId` ON `glossary_learning_associations` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_glossary_learning_associations_termId` ON `glossary_learning_associations` (`termId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_glossary_learning_associations_categoryId` ON `glossary_learning_associations` (`categoryId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_glossary_learning_associations_profileId_termId_categoryId` ON `glossary_learning_associations` (`profileId`, `termId`, `categoryId`)")
+    }
+}
+
 @Database(
     entities = [
         ProfileEntity::class,
@@ -1409,6 +1457,8 @@ val MIGRATION_22_23 = object : Migration(22, 23) {
         com.example.data.local.entities.GlossaryPackEntity::class,
         com.example.data.local.entities.GlossaryItemEntity::class,
         com.example.data.local.entities.GlossaryUserDataEntity::class,
+        com.example.data.local.entities.LearningCategoryEntity::class,
+        com.example.data.local.entities.GlossaryLearningAssociationEntity::class,
         com.example.data.local.entities.McpServerEntity::class,
         com.example.data.local.entities.McpAuditLogEntity::class,
         com.example.data.local.entities.ShiftEntity::class,
@@ -1416,7 +1466,7 @@ val MIGRATION_22_23 = object : Migration(22, 23) {
         com.example.data.local.entities.ShiftAssignmentEntity::class,
         com.example.data.local.entities.GiveGetTransactionEntity::class
     ],
-    version = 23,
+    version = 24,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1493,7 +1543,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_19_20,
                         MIGRATION_20_21,
                         MIGRATION_21_22,
-                        MIGRATION_22_23
+                        MIGRATION_22_23,
+                        MIGRATION_23_24
                     )
                     .build()
                 INSTANCE = instance

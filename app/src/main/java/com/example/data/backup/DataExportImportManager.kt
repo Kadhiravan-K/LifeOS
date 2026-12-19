@@ -8,12 +8,14 @@ import com.example.data.local.entities.BillingOccurrenceEntity
 import com.example.data.local.entities.ChallengeEntity
 import com.example.data.local.entities.GamificationProfileEntity
 import com.example.data.local.entities.GlossaryItemEntity
+import com.example.data.local.entities.GlossaryLearningAssociationEntity
 import com.example.data.local.entities.GlossaryPackEntity
 import com.example.data.local.entities.GlossaryUserDataEntity
 import com.example.data.local.entities.HabitEntity
 import com.example.data.local.entities.HoneycombShortcutEntity
 import com.example.data.local.entities.InventoryAdjustmentEntity
 import com.example.data.local.entities.LabelEntity
+import com.example.data.local.entities.LearningCategoryEntity
 import com.example.data.local.entities.McpAuditLogEntity
 import com.example.data.local.entities.McpServerEntity
 import com.example.data.local.entities.MedicationDoseEntity
@@ -944,9 +946,44 @@ object DataExportImportManager {
                 put("personalNote", ud.personalNote)
                 put("lastViewedAt", ud.lastViewedAt)
                 put("updatedAt", ud.updatedAt)
+                put("isPurchased", ud.isPurchased)
+                put("purchasedAt", ud.purchasedAt)
+                put("learningStatus", ud.learningStatus)
+                put("studyGoal", ud.studyGoal)
+                put("practiceCount", ud.practiceCount)
+                put("lastPracticedAt", ud.lastPracticedAt)
             })
         }
         root.put("glossary_user_data", glossaryUserDataArr)
+
+        // 38b. Learning Categories & Glossary Learning Associations (Issue 11)
+        val learningCategories = database.glossaryDao().getAllLearningCategoriesList()
+        val learningCategoriesArr = JSONArray()
+        learningCategories.forEach { cat ->
+            learningCategoriesArr.put(JSONObject().apply {
+                put("id", cat.id)
+                put("profileId", cat.profileId)
+                put("name", cat.name)
+                put("normalizedKey", cat.normalizedKey)
+                put("isBuiltIn", cat.isBuiltIn)
+                put("createdAt", cat.createdAt)
+            })
+        }
+        root.put("learning_categories", learningCategoriesArr)
+
+        val learningAssociations = database.glossaryDao().getAllAssociationsList()
+        val learningAssociationsArr = JSONArray()
+        learningAssociations.forEach { assoc ->
+            learningAssociationsArr.put(JSONObject().apply {
+                put("id", assoc.id)
+                put("profileId", assoc.profileId)
+                put("termId", assoc.termId)
+                put("categoryId", assoc.categoryId)
+                put("plannedNotes", assoc.plannedNotes)
+                put("createdAt", assoc.createdAt)
+            })
+        }
+        root.put("glossary_learning_associations", learningAssociationsArr)
 
         // 39. MCP Servers
         val mcpServers = database.mcpDao().getAllServers()
@@ -1151,6 +1188,8 @@ object DataExportImportManager {
                 // -----------------------------------------------------------------
                 database.mcpDao().clearAllAuditLogs()
                 database.mcpDao().clearAllServers()
+                database.glossaryDao().clearAllAssociations()
+                database.glossaryDao().clearAllLearningCategories()
                 database.glossaryDao().clearAllUserData()
                 database.glossaryDao().clearAllItems()
                 database.glossaryDao().clearAllPacks()
@@ -2069,10 +2108,51 @@ object DataExportImportManager {
                             isBookmarked = obj.optBoolean("isBookmarked", false),
                             personalNote = obj.optString("personalNote", ""),
                             lastViewedAt = obj.optLong("lastViewedAt", 0L),
-                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis()),
+                            isPurchased = obj.optBoolean("isPurchased", false),
+                            purchasedAt = obj.optLong("purchasedAt", 0L),
+                            learningStatus = obj.optString("learningStatus", "NOT_STARTED"),
+                            studyGoal = obj.optString("studyGoal", ""),
+                            practiceCount = obj.optInt("practiceCount", 0),
+                            lastPracticedAt = obj.optLong("lastPracticedAt", 0L)
                         ))
                     }
                     database.glossaryDao().insertUserDataList(list)
+                }
+
+                // 38b. Learning Categories & Glossary Learning Associations
+                val learningCategoriesArr = root.optJSONArray("learning_categories")
+                if (learningCategoriesArr != null) {
+                    val list = mutableListOf<LearningCategoryEntity>()
+                    for (i in 0 until learningCategoriesArr.length()) {
+                        val obj = learningCategoriesArr.getJSONObject(i)
+                        list.add(LearningCategoryEntity(
+                            id = obj.optLong("id", 0L),
+                            profileId = obj.optLong("profileId", 1L),
+                            name = obj.getString("name"),
+                            normalizedKey = obj.optString("normalizedKey", obj.getString("name").trim().lowercase()),
+                            isBuiltIn = obj.optBoolean("isBuiltIn", false),
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        ))
+                    }
+                    database.glossaryDao().insertLearningCategories(list)
+                }
+
+                val learningAssociationsArr = root.optJSONArray("glossary_learning_associations")
+                if (learningAssociationsArr != null) {
+                    val list = mutableListOf<GlossaryLearningAssociationEntity>()
+                    for (i in 0 until learningAssociationsArr.length()) {
+                        val obj = learningAssociationsArr.getJSONObject(i)
+                        list.add(GlossaryLearningAssociationEntity(
+                            id = obj.optLong("id", 0L),
+                            profileId = obj.optLong("profileId", 1L),
+                            termId = obj.getLong("termId"),
+                            categoryId = obj.getLong("categoryId"),
+                            plannedNotes = obj.optString("plannedNotes", ""),
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                        ))
+                    }
+                    database.glossaryDao().insertAssociations(list)
                 }
 
                 // 39. MCP Servers

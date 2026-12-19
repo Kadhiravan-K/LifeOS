@@ -3,6 +3,8 @@ package com.example.domain.glossary
 import com.example.data.local.dao.GlossaryDao
 import com.example.data.local.entities.GlossaryItemEntity
 import com.example.data.local.entities.GlossaryPackEntity
+import com.example.data.local.entities.GlossaryUserDataEntity
+import com.example.data.local.entities.LearningCategoryEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -337,10 +339,21 @@ object GlossaryModuleManager {
         sizeBytes = sizeBytes
     )
 
+    fun LearningCategoryEntity.toDomain(): LearningCategory = LearningCategory(
+        id = id,
+        profileId = profileId,
+        name = name,
+        normalizedKey = normalizedKey,
+        isBuiltIn = isBuiltIn,
+        createdAt = createdAt
+    )
+
     fun GlossaryItemEntity.toDomain(
         isBookmarkedProfile: Boolean? = null,
         personalNoteProfile: String? = null,
-        lastViewedAtProfile: Long? = null
+        lastViewedAtProfile: Long? = null,
+        userDataProfile: GlossaryUserDataEntity? = null,
+        learningCategories: List<LearningCategory> = emptyList()
     ): GlossaryTerm {
         val examples = try {
             val arr = JSONArray(examplesJson)
@@ -368,10 +381,17 @@ object GlossaryModuleManager {
             examples = examples,
             relatedTerms = related,
             tags = tags,
-            isBookmarked = isBookmarkedProfile ?: isBookmarked,
-            personalNote = personalNoteProfile ?: "",
-            lastViewedAt = lastViewedAtProfile ?: 0L,
-            createdAt = createdAt
+            isBookmarked = isBookmarkedProfile ?: userDataProfile?.isBookmarked ?: isBookmarked,
+            personalNote = personalNoteProfile ?: userDataProfile?.personalNote ?: "",
+            lastViewedAt = lastViewedAtProfile ?: userDataProfile?.lastViewedAt ?: 0L,
+            createdAt = createdAt,
+            isPurchased = userDataProfile?.isPurchased ?: false,
+            purchasedAt = userDataProfile?.purchasedAt ?: 0L,
+            learningStatus = LearningProgressStatus.fromString(userDataProfile?.learningStatus),
+            studyGoal = userDataProfile?.studyGoal ?: "",
+            practiceCount = userDataProfile?.practiceCount ?: 0,
+            lastPracticedAt = userDataProfile?.lastPracticedAt ?: 0L,
+            learningCategories = learningCategories
         )
     }
 }

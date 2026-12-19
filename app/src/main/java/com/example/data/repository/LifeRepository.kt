@@ -207,6 +207,8 @@ class LifeRepository(
             projectWorkspaceDao.deleteAllViewsForProfile(id)
             projectWorkspaceDao.deleteAllCustomStatusesForProfile(id)
             projectWorkspaceDao.deleteAllCustomPropertiesForProfile(id)
+            database.glossaryDao().deleteAssociationsForProfile(id)
+            database.glossaryDao().deleteLearningCategoriesForProfile(id)
             database.glossaryDao().deleteUserDataForProfile(id)
             database.mcpDao().deleteServersForProfile(id)
             database.mcpDao().clearAuditLogs(id)
@@ -3204,16 +3206,37 @@ class LifeRepository(
         list.map { com.example.domain.glossary.GlossaryModuleManager.run { it.toDomain() } }
     }
 
+    val learningCategoriesFlow: Flow<List<com.example.domain.glossary.LearningCategory>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        ensureBuiltInLearningCategories(profileId)
+        glossaryDao.getLearningCategoriesForProfileFlow(profileId).map { entities ->
+            entities.map { com.example.domain.glossary.GlossaryModuleManager.run { it.toDomain() } }
+        }
+    }
+
     val allGlossaryTermsFlow: Flow<List<com.example.domain.glossary.GlossaryTerm>> = activeProfileIdFlow.flatMapLatest { profileId ->
-        combine(glossaryDao.getAllItemsFlow(), glossaryDao.getUserDataForProfileFlow(profileId)) { items, userDataList ->
+        ensureBuiltInLearningCategories(profileId)
+        combine(
+            glossaryDao.getAllItemsFlow(),
+            glossaryDao.getUserDataForProfileFlow(profileId),
+            glossaryDao.getLearningCategoriesForProfileFlow(profileId),
+            glossaryDao.getAssociationsForProfileFlow(profileId)
+        ) { items, userDataList, categoryEntities, associations ->
             val userMap = userDataList.associateBy { it.termId }
+            val categoryMap = categoryEntities.associate {
+                it.id to com.example.domain.glossary.GlossaryModuleManager.run { it.toDomain() }
+            }
+            val categoriesByTerm = associations.groupBy { it.termId }.mapValues { (_, list) ->
+                list.mapNotNull { categoryMap[it.categoryId] }
+            }
             items.map { item ->
                 val ud = userMap[item.id]
                 com.example.domain.glossary.GlossaryModuleManager.run {
                     item.toDomain(
                         isBookmarkedProfile = ud?.isBookmarked ?: false,
                         personalNoteProfile = ud?.personalNote ?: "",
-                        lastViewedAtProfile = ud?.lastViewedAt ?: 0L
+                        lastViewedAtProfile = ud?.lastViewedAt ?: 0L,
+                        userDataProfile = ud,
+                        learningCategories = categoriesByTerm[item.id] ?: emptyList()
                     )
                 }
             }
@@ -3252,6 +3275,96 @@ class LifeRepository(
 
     suspend fun recordGlossaryTermView(profileId: Long, termId: Long) {
         glossaryDao.recordTermView(profileId, termId)
+    }
+
+    suspend fun ensureBuiltInLearningCategories(profileId: Long) {
+        val builtins = com.example.domain.glossary.BuiltInLearningCategories.DEFAULT_NAMES.map { name ->
+            com.example.data.local.entities.LearningCategoryEntity(
+                profileId = profileId,
+                name = name,
+                normalizedKey = com.example.domain.glossary.BuiltInLearningCategories.normalizeKey(name),
+                isBuiltIn = true
+            )
+        }
+        glossaryDao.insertLearningCategories(builtins)
+    }
+
+    suspend fun setGlossaryPurchased(profileId: Long, termId: Long, isPurchased: Boolean) {
+        glossaryDao.setPurchased(
+            profileId = profileId,
+            termId = termId,
+            isPurchased = isPurchased,
+            purchasedAt = if (isPurchased) System.currentTimeMillis() else 0L
+        )
+    }
+
+    suspend fun setGlossaryLearningStatus(
+        profileId: Long,
+        termId: Long,
+        status: com.example.domain.glossary.LearningProgressStatus
+    ) {
+        glossaryDao.setLearningStatus(profileId, termId, status.name)
+    }
+
+    suspend fun setGlossaryStudyGoal(profileId: Long, termId: Long, studyGoal: String) {
+        glossaryDao.setStudyGoal(profileId, termId, studyGoal.trim())
+    }
+
+    suspend fun recordGlossaryPracticeSession(profileId: Long, termId: Long) {
+        glossaryDao.recordPracticeSession(profileId, termId)
+    }
+
+    suspend fun createOrGetLearningCategory(
+        profileId: Long,
+        rawName: String
+    ): Result<com.example.domain.glossary.LearningCategory> {
+        val display = com.example.domain.glossary.BuiltInLearningCategories.normalizeDisplayName(rawName)
+        if (display.isBlank()) {
+            return Result.failure(IllegalArgumentException("Category name cannot be blank"))
+        }
+        ensureBuiltInLearningCategories(profileId)
+        val key = com.example.domain.glossary.BuiltInLearningCategories.normalizeKey(display)
+        val existing = glossaryDao.getLearningCategoryByKey(profileId, key)
+        if (existing != null) {
+            return Result.success(com.example.domain.glossary.GlossaryModuleManager.run { existing.toDomain() })
+        }
+        val insertedId = glossaryDao.insertLearningCategory(
+            com.example.data.local.entities.LearningCategoryEntity(
+                profileId = profileId,
+                name = display,
+                normalizedKey = key,
+                isBuiltIn = false
+            )
+        )
+        val resolved = if (insertedId > 0) {
+            glossaryDao.getLearningCategoryByKey(profileId, key)
+        } else {
+            glossaryDao.getLearningCategoryByKey(profileId, key)
+        }
+        return if (resolved != null) {
+            Result.success(com.example.domain.glossary.GlossaryModuleManager.run { resolved.toDomain() })
+        } else {
+            Result.failure(IllegalStateException("Unable to persist learning category"))
+        }
+    }
+
+    suspend fun setGlossaryTermLearningCategory(
+        profileId: Long,
+        termId: Long,
+        categoryId: Long,
+        assigned: Boolean
+    ) {
+        if (assigned) {
+            glossaryDao.insertAssociation(
+                com.example.data.local.entities.GlossaryLearningAssociationEntity(
+                    profileId = profileId,
+                    termId = termId,
+                    categoryId = categoryId
+                )
+            )
+        } else {
+            glossaryDao.removeAssociation(profileId, termId, categoryId)
+        }
     }
 
     suspend fun installGlossaryPack(

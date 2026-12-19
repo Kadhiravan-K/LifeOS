@@ -3763,6 +3763,12 @@ class LifeViewModel(
         initialValue = emptyList()
     )
 
+    val learningCategories: StateFlow<List<com.example.domain.glossary.LearningCategory>> = repository.learningCategoriesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val allFeatureModules: StateFlow<List<com.example.domain.modules.FeatureModule>> = repository.allFeatureModulesFlow.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -3787,6 +3793,89 @@ class LifeViewModel(
         viewModelScope.launch {
             val currentProfileId = activeProfileIdFlow.value
             repository.recordGlossaryTermView(currentProfileId, termId)
+        }
+    }
+
+    fun toggleGlossaryPurchased(termId: Long, isPurchased: Boolean) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            repository.setGlossaryPurchased(currentProfileId, termId, isPurchased)
+        }
+    }
+
+    fun setGlossaryLearningStatus(
+        termId: Long,
+        status: com.example.domain.glossary.LearningProgressStatus
+    ) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            repository.setGlossaryLearningStatus(currentProfileId, termId, status)
+        }
+    }
+
+    fun saveGlossaryStudyGoal(termId: Long, studyGoal: String) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            repository.setGlossaryStudyGoal(currentProfileId, termId, studyGoal)
+        }
+    }
+
+    fun recordGlossaryPracticeSession(termId: Long) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            repository.recordGlossaryPracticeSession(currentProfileId, termId)
+        }
+    }
+
+    fun createLearningCategory(
+        name: String,
+        onResult: (Result<com.example.domain.glossary.LearningCategory>) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            val result = repository.createOrGetLearningCategory(currentProfileId, name)
+            onResult(result)
+        }
+    }
+
+    fun toggleGlossaryTermLearningCategory(
+        termId: Long,
+        categoryId: Long,
+        assigned: Boolean
+    ) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            repository.setGlossaryTermLearningCategory(currentProfileId, termId, categoryId, assigned)
+        }
+    }
+
+    fun schedulePracticeTaskForGlossaryTerm(
+        term: com.example.domain.glossary.GlossaryTerm,
+        selectedCategories: List<com.example.domain.glossary.LearningCategory>,
+        dateIso: String = DateUtils.todayString(),
+        onCreated: (Long) -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            val currentProfileId = activeProfileIdFlow.value
+            val categoryNames = selectedCategories.map { it.name }.ifEmpty { listOf(term.category) }
+            val descriptionText = buildString {
+                append("Practice topic from Glossary: ${term.term}")
+                append("\nCategories: ${categoryNames.joinToString(", ")}")
+                if (term.studyGoal.isNotBlank()) {
+                    append("\nFocus goal: ${term.studyGoal}")
+                }
+            }
+            val newTask = TaskItem(
+                profileId = currentProfileId,
+                title = "Practice: ${term.term}",
+                emoji = "📘",
+                description = descriptionText,
+                dueDateIso = dateIso,
+                priority = TaskPriority.MEDIUM
+            )
+            val createdId = repository.insertTask(newTask)
+            WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
+            onCreated(createdId)
         }
     }
 

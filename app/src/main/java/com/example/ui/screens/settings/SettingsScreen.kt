@@ -220,7 +220,7 @@ fun getSettingsSearchRegistry(
     SettingsSearchItem("Reset Profile Data", "Selectively reset tasks, habits, projects, and modules with secure confirmation", "Data & Storage", SettingsSubpage.DATA_STORAGE, listOf("reset", "clear", "wipe", "delete", "erase", "data", "categories")),
     SettingsSearchItem("Terms & Conditions", "Review legal terms, offline pledge, and application licensing", "Legal & Privacy", SettingsSubpage.LEGAL_PRIVACY, listOf("terms", "conditions", "legal", "license", "eula")),
     SettingsSearchItem("Privacy Policy", "Offline-first privacy architecture, zero telemetry, local storage", "Legal & Privacy", SettingsSubpage.LEGAL_PRIVACY, listOf("privacy", "policy", "offline", "data", "security", "telemetry")),
-    SettingsSearchItem("Knowledge & Glossary Library", "Downloadable offline knowledge packs, productivity mental models & systems thinking", "Knowledge & Reference", SettingsSubpage.GLOSSARY, listOf("glossary", "library", "knowledge", "mental models", "terms", "dictionary", "definitions", "packs")),
+    SettingsSearchItem("Glossary", "Offline glossary terms, purchased topics & learning planner categories", "Knowledge & Reference", SettingsSubpage.GLOSSARY, listOf("glossary", "library", "knowledge", "learning", "dsa", "formulas", "mathematics", "programming", "purchased", "mental models", "terms", "dictionary", "definitions", "packs")),
     SettingsSearchItem("AI Model Context Protocol Bridge", "100% offline local MCP bridge, token security & interactive JSON-RPC playground", "Developer & AI", SettingsSubpage.MCP_BRIDGE, listOf("mcp", "ai", "model context protocol", "token", "claude", "cursor", "llm", "bridge", "assistant")),
     SettingsSearchItem("User Manual & UI Components Library", "Explore 36 reusable frontend UI components and documentation", "User Manual", SettingsSubpage.USER_MANUAL, listOf("manual", "help", "guide", "components", "frontend", "ui library", "documentation")),
     SettingsSearchItem("Profile Lock & Security", "Configure PIN, password, pattern, and biometric security for active profile", "Legal & Privacy", SettingsSubpage.PROFILE_LOCK, listOf("lock", "pin", "password", "pattern", "biometric", "fingerprint", "face", "security", "app lock")),
@@ -2644,8 +2644,8 @@ private fun SettingsHubView(
                 )
                 SettingsNavigationCard(
                     icon = Icons.Default.LibraryBooks,
-                    title = "Knowledge & Glossary Library",
-                    subtitle = "Offline feature library, productivity mental models & systems thinking",
+                    title = "Glossary",
+                    subtitle = "Offline terms, purchased items & learning planner categories",
                     onClick = { onNavigateToSubpage(SettingsSubpage.GLOSSARY) }
                 )
                 SettingsNavigationCard(

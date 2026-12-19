@@ -95,6 +95,85 @@ data class GlossaryUserDataEntity(
     val isBookmarked: Boolean = false,
     val personalNote: String = "",
     val lastViewedAt: Long = 0L,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    // Issue 11: Independent purchase & extensible learning-planner state
+    val isPurchased: Boolean = false,
+    val purchasedAt: Long = 0L,
+    val learningStatus: String = "NOT_STARTED", // NOT_STARTED, IN_PROGRESS, COMPLETED
+    val studyGoal: String = "",
+    val practiceCount: Int = 0,
+    val lastPracticedAt: Long = 0L
+)
+
+/**
+ * Profile-scoped learning category (built-in presets such as DSA / Formulas plus user-defined categories).
+ * Unique constraint on (profileId, normalizedKey) guarantees zero duplicates.
+ */
+@Entity(
+    tableName = "learning_categories",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index("profileId"),
+        Index(value = ["profileId", "normalizedKey"], unique = true)
+    ]
+)
+data class LearningCategoryEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val profileId: Long = 1,
+    val name: String,
+    val normalizedKey: String,
+    val isBuiltIn: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+/**
+ * Profile-scoped association between a Glossary item and a LearningCategory.
+ * Unique constraint on (profileId, termId, categoryId) strictly prevents duplicate links.
+ */
+@Entity(
+    tableName = "glossary_learning_associations",
+    foreignKeys = [
+        ForeignKey(
+            entity = ProfileEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["profileId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = GlossaryItemEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["termId"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
+            entity = LearningCategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index("profileId"),
+        Index("termId"),
+        Index("categoryId"),
+        Index(value = ["profileId", "termId", "categoryId"], unique = true)
+    ]
+)
+data class GlossaryLearningAssociationEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    val profileId: Long = 1,
+    val termId: Long,
+    val categoryId: Long,
+    val plannedNotes: String = "",
+    val createdAt: Long = System.currentTimeMillis()
 )
 
