@@ -32,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -94,8 +95,19 @@ data class AnalysisSlice(
 fun AnalyticsScreen(
     viewModel: LifeViewModel,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialReportId: Long? = null
 ) {
+    var showScheduledReports by remember(initialReportId) { mutableStateOf(initialReportId != null) }
+    if (showScheduledReports) {
+        ProductivityReportsScreen(
+            viewModel = viewModel,
+            onBack = { showScheduledReports = false },
+            initialReportId = initialReportId,
+            modifier = modifier
+        )
+        return
+    }
     val tasksState by viewModel.tasksUiState.collectAsStateWithLifecycle()
     val habitsState by viewModel.habitsUiState.collectAsStateWithLifecycle()
     val dashboardState by viewModel.dashboardUiState.collectAsStateWithLifecycle()
@@ -263,7 +275,7 @@ fun AnalyticsScreen(
                     Icon(Icons.Default.ArrowBack, contentDescription = "Back")
                 }
                 Spacer(modifier = Modifier.width(6.dp))
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "📊 Productivity Analytics",
                         style = MaterialTheme.typography.titleLarge,
@@ -274,6 +286,12 @@ fun AnalyticsScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+                OutlinedButton(
+                    onClick = { showScheduledReports = true },
+                    modifier = Modifier.testTag("analytics_open_reports_btn")
+                ) {
+                    Text("Reports", fontSize = 12.sp)
                 }
             }
 

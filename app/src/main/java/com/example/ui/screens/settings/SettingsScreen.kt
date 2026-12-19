@@ -177,6 +177,7 @@ enum class SettingsSubpage {
     GLOSSARY,
     MCP_BRIDGE,
     REMINDER_HEALTH,
+    SCHEDULED_REPORTS,
     PROFILE_LOCK,
     BOTTOM_NAV_CUSTOMIZATION,
     NAVIGATION_ANIMATIONS
@@ -209,6 +210,7 @@ fun getSettingsSearchRegistry(
     SettingsSearchItem("Medication Reminders", "Schedule dosage times, interval alerts, and override quiet hours", "Notifications & Alerts", SettingsSubpage.NOTIFICATIONS, listOf("medicine", "medication", "pills", "dose", "prescription"), onDirectAction = onNavigateToMedication),
     SettingsSearchItem("Quiet Hours Schedule", "Mute non-critical notifications during sleep hours", "Notifications & Alerts", SettingsSubpage.NOTIFICATIONS, listOf("quiet hours", "sleep", "do not disturb", "mute", "silence")),
     SettingsSearchItem("Reminder Health & Diagnostics", "Verify permissions, alarm quotas, battery restrictions, and inspect upcoming triggers", "Notifications & Alerts", SettingsSubpage.REMINDER_HEALTH, listOf("health", "diagnostics", "permission", "battery", "exact alarm", "test reminder", "upcoming", "troubleshooting")),
+    SettingsSearchItem("Scheduled Productivity Reports", "Configure Daily, Weekly, Monthly, Quarterly & Yearly reports, retention, and view report history", "Notifications & Alerts", SettingsSubpage.SCHEDULED_REPORTS, listOf("reports", "productivity report", "scheduled", "weekly report", "monthly report", "quarterly", "yearly", "retention", "history")),
     SettingsSearchItem("Projects & Labels Manager", "Organize tasks by color-coded projects and custom tag labels", "Organization & Essentials", SettingsSubpage.PROJECTS_LABELS, listOf("projects", "labels", "tags", "categories", "folders")),
     SettingsSearchItem("Trackers & Subscriptions (My Essentials)", "Monitor monthly subscriptions, water intake, and recurring expenses", "Organization & Essentials", SettingsSubpage.TRACKERS_SUBSCRIPTIONS, listOf("essentials", "subscriptions", "expenses", "finance", "trackers", "spending")),
     SettingsSearchItem("Daily Schedule (Wake & Bed Time)", "Set wake up and bedtime hours for productivity planning", "Productivity & Schedule", SettingsSubpage.PRODUCTIVITY, listOf("schedule", "wake", "bed", "sleep", "routine", "hours")),
@@ -351,6 +353,13 @@ fun SettingsScreen(
             ReminderHealthScreen(
                 onBack = { currentSubpage = SettingsSubpage.NOTIFICATIONS },
                 viewModel = viewModel
+            )
+            return
+        }
+        SettingsSubpage.SCHEDULED_REPORTS -> {
+            com.example.ui.screens.analytics.ProductivityReportsScreen(
+                viewModel = viewModel,
+                onBack = { currentSubpage = SettingsSubpage.HUB }
             )
             return
         }
@@ -1529,6 +1538,41 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
+                // Scheduled Productivity Reports Card (Issue 18)
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { currentSubpage = SettingsSubpage.SCHEDULED_REPORTS }
+                        .testTag("settings_scheduled_reports_card")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("📈 Scheduled Productivity Reports", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Configure Daily, Weekly, Monthly, Quarterly & Yearly reports, retention, and view report history.",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Open Scheduled Productivity Reports",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 // P1 Smart Alarms Card
                 Card(
                     shape = RoundedCornerShape(16.dp),
@@ -1892,128 +1936,16 @@ fun SettingsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text("Auto-delete retention period", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        // Preset Pills: 1w, 2w, 1mo, 2mo, 3mo, 1y
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.horizontalScroll(rememberScrollState())
-                        ) {
-                            listOf(
-                                7 to "1 Week",
-                                14 to "2 Weeks",
-                                30 to "1 Month",
-                                60 to "2 Months",
-                                90 to "3 Months",
-                                365 to "1 Year"
-                            ).forEach { (days, label) ->
-                                FilterChip(
-                                    selected = trashRetentionDays == days,
-                                    onClick = { viewModel.setTrashRetentionDays(days) },
-                                    label = { Text(label) }
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        var retentionUnit by remember {
-                            mutableStateOf(
-                                when {
-                                    trashRetentionDays >= 365 && trashRetentionDays % 365 == 0 -> "Years"
-                                    trashRetentionDays >= 30 && trashRetentionDays % 30 == 0 -> "Months"
-                                    trashRetentionDays >= 7 && trashRetentionDays % 7 == 0 -> "Weeks"
-                                    else -> "Days"
-                                }
-                            )
-                        }
-                        val multiplier = when (retentionUnit) {
-                            "Years" -> 365
-                            "Months" -> 30
-                            "Weeks" -> 7
-                            else -> 1
-                        }
-                        val displayedAmount = (trashRetentionDays / multiplier).coerceAtLeast(1)
-                        var retentionAmountText by remember(trashRetentionDays, retentionUnit) {
-                            mutableStateOf(displayedAmount.toString())
-                        }
-                        var showUnitDropdown by remember { mutableStateOf(false) }
-
-                        // Duration Stepper & Numeric Input + Unit Dropdown
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    val currentAmt = retentionAmountText.toIntOrNull() ?: displayedAmount
-                                    val newAmt = (currentAmt - 1).coerceAtLeast(1)
-                                    val newDays = (newAmt * multiplier).coerceIn(1, 365)
-                                    viewModel.setTrashRetentionDays(newDays)
-                                }
-                            ) {
-                                Icon(Icons.Default.Remove, contentDescription = "Decrease Retention")
-                            }
-
-                            OutlinedTextField(
-                                value = retentionAmountText,
-                                onValueChange = { input ->
-                                    val digits = input.filter { it.isDigit() }.take(3)
-                                    retentionAmountText = digits
-                                    val amt = digits.toIntOrNull()
-                                    if (amt != null && amt > 0) {
-                                        val days = (amt * multiplier).coerceIn(1, 365)
-                                        viewModel.setTrashRetentionDays(days)
-                                    }
-                                },
-                                label = { Text("Period") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            Box {
-                                OutlinedButton(onClick = { showUnitDropdown = true }) {
-                                    Text(retentionUnit)
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-                                }
-                                DropdownMenu(
-                                    expanded = showUnitDropdown,
-                                    onDismissRequest = { showUnitDropdown = false }
-                                ) {
-                                    listOf("Days", "Weeks", "Months", "Years").forEach { unit ->
-                                        DropdownMenuItem(
-                                            text = { Text(unit) },
-                                            onClick = {
-                                                retentionUnit = unit
-                                                showUnitDropdown = false
-                                                val amt = retentionAmountText.toIntOrNull() ?: 1
-                                                val newMult = when (unit) {
-                                                    "Years" -> 365
-                                                    "Months" -> 30
-                                                    "Weeks" -> 7
-                                                    else -> 1
-                                                }
-                                                val newDays = (amt * newMult).coerceIn(1, 365)
-                                                viewModel.setTrashRetentionDays(newDays)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-
-                            FilledTonalIconButton(
-                                onClick = {
-                                    val currentAmt = retentionAmountText.toIntOrNull() ?: displayedAmount
-                                    val newAmt = currentAmt + 1
-                                    val newDays = (newAmt * multiplier).coerceIn(1, 365)
-                                    viewModel.setTrashRetentionDays(newDays)
-                                }
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = "Increase Retention")
-                            }
-                        }
+                        com.example.ui.components.RetentionDurationSelector(
+                            retentionDays = trashRetentionDays,
+                            onRetentionDaysChange = { days ->
+                                if (days != null) viewModel.setTrashRetentionDays(days)
+                            },
+                            title = "Auto-delete retention period",
+                            allowIndefinite = false,
+                            maxDays = 365,
+                            tagPrefix = "trash_retention"
+                        )
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(onClick = { showTrashBinSheet = true }) {
                             Text("View Trash Bin")

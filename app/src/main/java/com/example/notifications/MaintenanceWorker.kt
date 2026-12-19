@@ -46,6 +46,7 @@ class MaintenanceWorker(
     override suspend fun doWork(): Result {
         return try {
             ReminderScheduler.rescheduleAll(applicationContext, horizonDays = 7)
+            ScheduledReportScheduler.rescheduleAllEnabledReports(applicationContext)
             Result.success()
         } catch (e: Exception) {
             Result.retry()

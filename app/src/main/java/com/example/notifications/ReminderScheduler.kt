@@ -228,7 +228,8 @@ interface ReminderScheduler {
                 Pair(NotificationHelper.CHANNEL_QUICK_REMINDERS, "Quick Reminders (QR)"),
                 Pair(NotificationHelper.CHANNEL_CHALLENGES, "75-Day Challenge"),
                 Pair(NotificationHelper.CHANNEL_GAMIFICATION, "Gamification & Rank"),
-                Pair(NotificationHelper.CHANNEL_DAILY_MOMENTUM, "Daily Momentum Digest")
+                Pair(NotificationHelper.CHANNEL_DAILY_MOMENTUM, "Daily Momentum Digest"),
+                Pair(NotificationHelper.CHANNEL_PRODUCTIVITY_REPORTS, "Scheduled Productivity Reports")
             )
 
             return channelDefinitions.map { (id, name) ->

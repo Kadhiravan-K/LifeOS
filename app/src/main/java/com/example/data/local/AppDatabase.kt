@@ -1466,6 +1466,58 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
     }
 }
 
+/**
+ * Migration 25 -> 26:
+ * Add profile-isolated `scheduled_report_configs` and `generated_productivity_reports`
+ * tables for Scheduled Productivity Reports (Issue 18).
+ */
+val MIGRATION_25_26 = object : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `scheduled_report_configs` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `frequency` TEXT NOT NULL,
+                `isEnabled` INTEGER NOT NULL,
+                `deliveryTime` TEXT NOT NULL,
+                `weeklyDayOfWeek` INTEGER NOT NULL,
+                `monthlyDayOfMonth` INTEGER NOT NULL,
+                `quarterStartMonth` INTEGER NOT NULL,
+                `yearStartMonth` INTEGER NOT NULL,
+                `retentionDays` INTEGER,
+                `lastGeneratedPeriodKey` TEXT,
+                `lastNotifiedPeriodKey` TEXT,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_scheduled_report_configs_profileId` ON `scheduled_report_configs` (`profileId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_scheduled_report_configs_profileId_frequency` ON `scheduled_report_configs` (`profileId`, `frequency`)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `generated_productivity_reports` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `frequency` TEXT NOT NULL,
+                `periodKey` TEXT NOT NULL,
+                `periodLabel` TEXT NOT NULL,
+                `startDateIso` TEXT NOT NULL,
+                `endDateIso` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `summaryText` TEXT NOT NULL,
+                `payloadJson` TEXT NOT NULL,
+                `overallScorePercent` INTEGER NOT NULL,
+                `hasData` INTEGER NOT NULL,
+                `isRead` INTEGER NOT NULL,
+                `generatedAt` INTEGER NOT NULL,
+                `expiresAt` INTEGER
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_generated_productivity_reports_profileId` ON `generated_productivity_reports` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_generated_productivity_reports_expiresAt` ON `generated_productivity_reports` (`expiresAt`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_generated_productivity_reports_profileId_frequency_periodKey` ON `generated_productivity_reports` (`profileId`, `frequency`, `periodKey`)")
+    }
+}
+
 @Database(
     entities = [
         ProfileEntity::class,
@@ -1486,6 +1538,8 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
         com.example.data.local.entities.PlanTaskCrossRef::class,
         com.example.data.local.entities.LifeMilestoneEntity::class,
         com.example.data.local.entities.LifeDreamEntity::class,
+        com.example.data.local.entities.ScheduledReportConfigEntity::class,
+        com.example.data.local.entities.GeneratedProductivityReportEntity::class,
         com.example.data.local.entities.GamificationProfileEntity::class,
         com.example.data.local.entities.XpEventEntity::class,
         com.example.data.local.entities.AchievementEntity::class,
@@ -1518,7 +1572,7 @@ val MIGRATION_24_25 = object : Migration(24, 25) {
         com.example.data.local.entities.ShiftAssignmentEntity::class,
         com.example.data.local.entities.GiveGetTransactionEntity::class
     ],
-    version = 25,
+    version = 26,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -1536,6 +1590,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun trashDao(): com.example.data.local.dao.TrashDao
     abstract fun planDao(): com.example.data.local.dao.PlanDao
     abstract fun lifeRoadmapDao(): com.example.data.local.dao.LifeRoadmapDao
+    abstract fun scheduledReportDao(): com.example.data.local.dao.ScheduledReportDao
     abstract fun gamificationDao(): com.example.data.local.dao.GamificationDao
     abstract fun medicationDao(): com.example.data.local.dao.MedicationDao
     abstract fun trackerDao(): com.example.data.local.dao.TrackerDao
@@ -1598,7 +1653,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_21_22,
                         MIGRATION_22_23,
                         MIGRATION_23_24,
-                        MIGRATION_24_25
+                        MIGRATION_24_25,
+                        MIGRATION_25_26
                     )
                     .build()
                 INSTANCE = instance

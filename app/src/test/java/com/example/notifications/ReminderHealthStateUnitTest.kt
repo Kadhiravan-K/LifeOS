@@ -255,12 +255,13 @@ class ReminderHealthStateUnitTest {
     fun testNotificationChannelsCheckReturnsAllCategories() {
         val channels = ReminderScheduler.checkAllChannelsStatus(context)
         assertNotNull(channels)
-        // In Robolectric (Android SDK 34+), NotificationHelper registers 9 categories
+        // In Robolectric (Android SDK 34+), NotificationHelper registers 10 categories
         if (channels.isNotEmpty()) {
-            assertEquals("Must report all 9 LifeOS notification channels", 9, channels.size)
+            assertEquals("Must report all 10 LifeOS notification channels", 10, channels.size)
             assertTrue("Medication channel must be present", channels.any { it.id == NotificationHelper.CHANNEL_MEDICINE })
             assertTrue("Task reminder channel must be present", channels.any { it.id == NotificationHelper.CHANNEL_TASK_REMINDERS })
             assertTrue("Daily momentum channel must be present", channels.any { it.id == NotificationHelper.CHANNEL_DAILY_MOMENTUM })
+            assertTrue("Productivity reports channel must be present", channels.any { it.id == NotificationHelper.CHANNEL_PRODUCTIVITY_REPORTS })
         }
     }
 

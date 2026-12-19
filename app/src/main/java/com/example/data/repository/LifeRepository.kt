@@ -83,13 +83,19 @@ import com.example.domain.model.PlanItem
 import com.example.domain.model.PlanLevel
 import com.example.domain.model.PlanMilestone
 import com.example.domain.model.PlanStatus
+import com.example.domain.analytics.GeneratedProductivityReport
+import com.example.domain.analytics.ProductivityReportEngine
+import com.example.domain.analytics.ReportFrequency
+import com.example.domain.analytics.ReportScheduleConfig
 import com.example.domain.model.LifeDream
 import com.example.domain.model.LifeMilestone
 import com.example.domain.model.LifeMilestoneStatus
 import com.example.domain.model.RoadmapTimeHorizon
 import com.example.domain.model.TrashItem
+import com.example.data.local.entities.GeneratedProductivityReportEntity
 import com.example.data.local.entities.LifeDreamEntity
 import com.example.data.local.entities.LifeMilestoneEntity
+import com.example.data.local.entities.ScheduledReportConfigEntity
 import com.example.domain.model.GamificationProfile
 import com.example.domain.model.HunterRank
 import com.example.domain.model.AchievementItem
@@ -140,6 +146,7 @@ class LifeRepository(
     private val trashDao = database.trashDao()
     private val planDao = database.planDao()
     private val lifeRoadmapDao = database.lifeRoadmapDao()
+    private val scheduledReportDao = database.scheduledReportDao()
     private val gamificationDao = database.gamificationDao()
     private val medicationDao = database.medicationDao()
     private val profileSurveyDao = database.profileSurveyDao()
@@ -267,6 +274,8 @@ class LifeRepository(
             planDao.deleteAllPlansForProfile(id)
             lifeRoadmapDao.deleteAllMilestonesForProfile(id)
             lifeRoadmapDao.deleteAllDreamsForProfile(id)
+            scheduledReportDao.deleteAllConfigsForProfile(id)
+            scheduledReportDao.deleteAllReportsForProfile(id)
             trackerRepository.deleteAllTrackersForProfile(id)
             subscriptionRepository.deleteAllSubscriptionsForProfile(id)
             medicationDao.deleteAllMedicationsForProfile(id)
@@ -2290,6 +2299,286 @@ class LifeRepository(
         createdAt = createdAt,
         updatedAt = updatedAt
     )
+
+    // --- SCHEDULED PRODUCTIVITY REPORTS (Issue 18, Profile-Scoped) ---
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val reportScheduleConfigsFlow: Flow<List<ReportScheduleConfig>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        scheduledReportDao.getConfigsForProfileFlow(profileId).map { rows ->
+            mergeConfigsWithDefaults(profileId, rows)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val generatedReportsFlow: Flow<List<GeneratedProductivityReport>> = activeProfileIdFlow.flatMapLatest { profileId ->
+        scheduledReportDao.getReportsForProfileFlow(profileId).map { rows ->
+            rows.map { it.toDomainModel() }
+        }
+    }
+
+    suspend fun getReportConfigsForProfileList(profileId: Long): List<ReportScheduleConfig> {
+        return mergeConfigsWithDefaults(profileId, scheduledReportDao.getConfigsForProfileList(profileId))
+    }
+
+    suspend fun getAllEnabledReportConfigs(): List<ReportScheduleConfig> {
+        return scheduledReportDao.getAllEnabledConfigsList().map { it.toDomainModel() }
+    }
+
+    suspend fun getReportConfigForProfileAndFrequency(
+        profileId: Long,
+        frequency: ReportFrequency
+    ): ReportScheduleConfig {
+        val row = scheduledReportDao.getConfigForProfileAndFrequency(profileId, frequency.name)
+        return row?.toDomainModel()
+            ?: ReportScheduleConfig.defaultsForProfile(profileId).first { it.frequency == frequency }
+    }
+
+    suspend fun saveReportConfig(config: ReportScheduleConfig): Long {
+        val now = System.currentTimeMillis()
+        val normalizedTime = ProfileSurveyEntity.normalizeSleepTime(config.deliveryTime)
+            ?: ReportFrequency.defaultDeliveryTime(config.frequency)
+        val clampedRetention = config.retentionDays?.coerceIn(1, 3650)
+        val entity = ScheduledReportConfigEntity(
+            id = config.id,
+            profileId = config.profileId,
+            frequency = config.frequency.name,
+            isEnabled = config.isEnabled,
+            deliveryTime = normalizedTime,
+            weeklyDayOfWeek = config.weeklyDayOfWeek.coerceIn(1, 7),
+            monthlyDayOfMonth = config.monthlyDayOfMonth.coerceIn(1, 31),
+            quarterStartMonth = config.quarterStartMonth.coerceIn(1, 12),
+            yearStartMonth = config.yearStartMonth.coerceIn(1, 12),
+            retentionDays = clampedRetention,
+            lastGeneratedPeriodKey = config.lastGeneratedPeriodKey,
+            lastNotifiedPeriodKey = config.lastNotifiedPeriodKey,
+            updatedAt = now
+        )
+        return scheduledReportDao.upsertConfig(entity)
+    }
+
+    suspend fun getGeneratedReportsForProfileList(profileId: Long): List<GeneratedProductivityReport> {
+        return scheduledReportDao.getReportsForProfileList(profileId).map { it.toDomainModel() }
+    }
+
+    suspend fun markReportAsRead(reportId: Long) {
+        scheduledReportDao.markReportAsRead(reportId)
+    }
+
+    suspend fun deleteGeneratedReport(reportId: Long, profileId: Long): Boolean {
+        return scheduledReportDao.deleteReportForProfile(reportId, profileId) > 0
+    }
+
+    suspend fun cleanupExpiredReports(
+        profileId: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        excludeReportId: Long? = null
+    ): Int {
+        return scheduledReportDao.deleteExpiredReportsForProfile(profileId, nowMs, excludeReportId)
+    }
+
+    data class ReportGenerationOutcome(
+        val report: GeneratedProductivityReport,
+        val wasNewlyGenerated: Boolean,
+        val shouldNotify: Boolean
+    )
+
+    /**
+     * Generates a report for [profileId] and [frequency] strictly from persisted records.
+     * Prevents duplicates via `(profileId, frequency, periodKey)` uniqueness and respects retention
+     * cleanup without ever deleting source tasks, habits, projects, plans, or milestones.
+     */
+    suspend fun generateAndPersistReport(
+        profileId: Long,
+        frequency: ReportFrequency,
+        anchorDate: java.time.LocalDate = java.time.LocalDate.now(),
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        completedPeriodOnly: Boolean = false,
+        forceRefresh: Boolean = false,
+        activeViewingReportId: Long? = null
+    ): ReportGenerationOutcome {
+        val config = getReportConfigForProfileAndFrequency(profileId, frequency)
+        val todayIso = anchorDate.toString()
+
+        val tasks = taskRepository.getTaskItemsWithRemindersForProfile(profileId)
+        val habits = habitDao.getHabitsForProfileList(profileId).map { it.toDomainModel(todayIso) }
+        val projects = projectDao.getAllProjectsForProfileFlow(profileId).first().map { it.toDomainModel() }
+        val plans = planDao.getPlansForProfileList(profileId).map { entity ->
+            val milestones = planDao.getMilestonesForPlanList(entity.id).map { m ->
+                PlanMilestone(m.id, m.planId, m.title, m.isCompleted, m.orderIndex)
+            }
+            val linkedTaskIds = planDao.getTaskIdsForPlan(entity.id)
+            entity.toDomainModel(milestones, linkedTaskIds)
+        }
+        val lifeMilestones = getLifeMilestonesForProfileList(profileId)
+        val waterLogs = waterLogDao.getWaterLogsForProfileList(profileId)
+            .associate { it.dateIso to (it.amountMl to it.goalMl) }
+        val survey = profileSurveyDao.getSurveyForProfile(profileId)
+        val defaultWaterGoal = survey?.dailyWaterGoalMl
+            ?: if (profileId == ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID) preferences.waterGoalMl.first() else 2000
+
+        val computed = ProductivityReportEngine.generateReport(
+            config = config,
+            anchorDate = anchorDate,
+            tasks = tasks,
+            habits = habits,
+            projects = projects,
+            plans = plans,
+            lifeMilestones = lifeMilestones,
+            waterLogsByDate = waterLogs,
+            defaultWaterGoalMl = defaultWaterGoal,
+            generatedAtMs = nowMs,
+            zoneId = zoneId,
+            completedPeriodOnly = completedPeriodOnly
+        )
+
+        return database.withTransaction {
+            val existing = scheduledReportDao.getReportByPeriod(profileId, frequency.name, computed.periodKey)
+            if (existing != null && !forceRefresh) {
+                val alreadyNotified = config.lastNotifiedPeriodKey == computed.periodKey
+                scheduledReportDao.deleteExpiredReportsForProfile(
+                    profileId = profileId,
+                    nowMs = nowMs,
+                    excludeReportId = activeViewingReportId ?: existing.id
+                )
+                return@withTransaction ReportGenerationOutcome(
+                    report = existing.toDomainModel(),
+                    wasNewlyGenerated = false,
+                    shouldNotify = config.isEnabled && !alreadyNotified
+                )
+            }
+
+            val entity = computed.toEntity(id = existing?.id ?: 0L, isRead = existing?.isRead ?: false)
+            val savedId = if (existing != null) {
+                scheduledReportDao.updateReport(entity)
+                existing.id
+            } else {
+                val insertedId = scheduledReportDao.insertReportIfAbsent(entity)
+                if (insertedId > 0L) insertedId
+                else scheduledReportDao.getReportByPeriod(profileId, frequency.name, computed.periodKey)?.id ?: 0L
+            }
+
+            scheduledReportDao.upsertConfig(
+                ScheduledReportConfigEntity(
+                    id = config.id,
+                    profileId = profileId,
+                    frequency = frequency.name,
+                    isEnabled = config.isEnabled,
+                    deliveryTime = config.deliveryTime,
+                    weeklyDayOfWeek = config.weeklyDayOfWeek,
+                    monthlyDayOfMonth = config.monthlyDayOfMonth,
+                    quarterStartMonth = config.quarterStartMonth,
+                    yearStartMonth = config.yearStartMonth,
+                    retentionDays = config.retentionDays,
+                    lastGeneratedPeriodKey = computed.periodKey,
+                    lastNotifiedPeriodKey = config.lastNotifiedPeriodKey,
+                    updatedAt = nowMs
+                )
+            )
+
+            // Safe expiry cleanup never deletes the newly persisted report or currently viewed report
+            scheduledReportDao.deleteExpiredReportsForProfile(
+                profileId = profileId,
+                nowMs = nowMs,
+                excludeReportId = activeViewingReportId ?: savedId
+            )
+
+            val savedReport = scheduledReportDao.getReportById(savedId)?.toDomainModel()
+                ?: computed.copy(id = savedId)
+            val alreadyNotified = config.lastNotifiedPeriodKey == computed.periodKey
+            ReportGenerationOutcome(
+                report = savedReport,
+                wasNewlyGenerated = existing == null,
+                shouldNotify = config.isEnabled && !alreadyNotified
+            )
+        }
+    }
+
+    suspend fun markReportPeriodNotified(profileId: Long, frequency: ReportFrequency, periodKey: String) {
+        val current = getReportConfigForProfileAndFrequency(profileId, frequency)
+        scheduledReportDao.upsertConfig(
+            ScheduledReportConfigEntity(
+                id = current.id,
+                profileId = profileId,
+                frequency = frequency.name,
+                isEnabled = current.isEnabled,
+                deliveryTime = current.deliveryTime,
+                weeklyDayOfWeek = current.weeklyDayOfWeek,
+                monthlyDayOfMonth = current.monthlyDayOfMonth,
+                quarterStartMonth = current.quarterStartMonth,
+                yearStartMonth = current.yearStartMonth,
+                retentionDays = current.retentionDays,
+                lastGeneratedPeriodKey = current.lastGeneratedPeriodKey ?: periodKey,
+                lastNotifiedPeriodKey = periodKey,
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+    }
+
+    private fun mergeConfigsWithDefaults(
+        profileId: Long,
+        persisted: List<ScheduledReportConfigEntity>
+    ): List<ReportScheduleConfig> {
+        val byFreq = persisted.associateBy { ReportFrequency.fromString(it.frequency) }
+        return ReportFrequency.entries.map { freq ->
+            byFreq[freq]?.toDomainModel()
+                ?: ReportScheduleConfig.defaultsForProfile(profileId).first { it.frequency == freq }
+        }
+    }
+
+    private fun ScheduledReportConfigEntity.toDomainModel() = ReportScheduleConfig(
+        id = id,
+        profileId = profileId,
+        frequency = ReportFrequency.fromString(frequency),
+        isEnabled = isEnabled,
+        deliveryTime = deliveryTime,
+        weeklyDayOfWeek = weeklyDayOfWeek,
+        monthlyDayOfMonth = monthlyDayOfMonth,
+        quarterStartMonth = quarterStartMonth,
+        yearStartMonth = yearStartMonth,
+        retentionDays = retentionDays,
+        lastGeneratedPeriodKey = lastGeneratedPeriodKey,
+        lastNotifiedPeriodKey = lastNotifiedPeriodKey,
+        updatedAt = updatedAt
+    )
+
+    private fun GeneratedProductivityReportEntity.toDomainModel(): GeneratedProductivityReport {
+        return ProductivityReportEngine.parseReportFromPayload(
+            id = id,
+            profileId = profileId,
+            frequency = ReportFrequency.fromString(frequency),
+            periodKey = periodKey,
+            periodLabel = periodLabel,
+            startDateIso = startDateIso,
+            endDateIso = endDateIso,
+            title = title,
+            summaryText = summaryText,
+            payloadJson = payloadJson,
+            overallScorePercent = overallScorePercent,
+            hasData = hasData,
+            isRead = isRead,
+            generatedAt = generatedAt,
+            expiresAt = expiresAt
+        )
+    }
+
+    private fun GeneratedProductivityReport.toEntity(id: Long = this.id, isRead: Boolean = this.isRead) =
+        GeneratedProductivityReportEntity(
+            id = id,
+            profileId = profileId,
+            frequency = frequency.name,
+            periodKey = periodKey,
+            periodLabel = periodLabel,
+            startDateIso = startDateIso,
+            endDateIso = endDateIso,
+            title = title,
+            summaryText = summaryText,
+            payloadJson = ProductivityReportEngine.serializePayloadJson(this),
+            overallScorePercent = overallScorePercent,
+            hasData = hasData,
+            isRead = isRead,
+            generatedAt = generatedAt,
+            expiresAt = expiresAt
+        )
 
     // --- GAMIFICATION REPOSITORY (Profile-Scoped) ---
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)

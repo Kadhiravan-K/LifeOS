@@ -18,6 +18,8 @@ import com.example.data.local.entities.LabelEntity
 import com.example.data.local.entities.LearningCategoryEntity
 import com.example.data.local.entities.LifeDreamEntity
 import com.example.data.local.entities.LifeMilestoneEntity
+import com.example.data.local.entities.GeneratedProductivityReportEntity
+import com.example.data.local.entities.ScheduledReportConfigEntity
 import com.example.data.local.entities.McpAuditLogEntity
 import com.example.data.local.entities.McpServerEntity
 import com.example.data.local.entities.MedicationDoseEntity
@@ -1032,6 +1034,51 @@ object DataExportImportManager {
         }
         root.put("life_dreams", lifeDreamsArr)
 
+        // 38d. Scheduled Productivity Reports & Configs (Issue 18)
+        val reportConfigs = database.scheduledReportDao().getAllConfigsList()
+        val reportConfigsArr = JSONArray()
+        reportConfigs.forEach { cfg ->
+            reportConfigsArr.put(JSONObject().apply {
+                put("id", cfg.id)
+                put("profileId", cfg.profileId)
+                put("frequency", cfg.frequency)
+                put("isEnabled", cfg.isEnabled)
+                put("deliveryTime", cfg.deliveryTime)
+                put("weeklyDayOfWeek", cfg.weeklyDayOfWeek)
+                put("monthlyDayOfMonth", cfg.monthlyDayOfMonth)
+                put("quarterStartMonth", cfg.quarterStartMonth)
+                put("yearStartMonth", cfg.yearStartMonth)
+                put("retentionDays", cfg.retentionDays ?: JSONObject.NULL)
+                put("lastGeneratedPeriodKey", cfg.lastGeneratedPeriodKey ?: JSONObject.NULL)
+                put("lastNotifiedPeriodKey", cfg.lastNotifiedPeriodKey ?: JSONObject.NULL)
+                put("updatedAt", cfg.updatedAt)
+            })
+        }
+        root.put("scheduled_report_configs", reportConfigsArr)
+
+        val generatedReports = database.scheduledReportDao().getAllReportsList()
+        val generatedReportsArr = JSONArray()
+        generatedReports.forEach { r ->
+            generatedReportsArr.put(JSONObject().apply {
+                put("id", r.id)
+                put("profileId", r.profileId)
+                put("frequency", r.frequency)
+                put("periodKey", r.periodKey)
+                put("periodLabel", r.periodLabel)
+                put("startDateIso", r.startDateIso)
+                put("endDateIso", r.endDateIso)
+                put("title", r.title)
+                put("summaryText", r.summaryText)
+                put("payloadJson", r.payloadJson)
+                put("overallScorePercent", r.overallScorePercent)
+                put("hasData", r.hasData)
+                put("isRead", r.isRead)
+                put("generatedAt", r.generatedAt)
+                put("expiresAt", r.expiresAt ?: JSONObject.NULL)
+            })
+        }
+        root.put("generated_productivity_reports", generatedReportsArr)
+
         // 39. MCP Servers
         val mcpServers = database.mcpDao().getAllServers()
         entityCounts["mcp_servers"] = mcpServers.size
@@ -1265,6 +1312,8 @@ object DataExportImportManager {
                 database.planDao().deleteAllPlans()
                 database.lifeRoadmapDao().deleteAllMilestones()
                 database.lifeRoadmapDao().deleteAllDreams()
+                database.scheduledReportDao().deleteAllConfigs()
+                database.scheduledReportDao().deleteAllReports()
                 database.trashDao().clearTrash()
                 database.taskReminderDao().deleteAllReminders()
                 database.labelDao().clearAllTaskLabelCrossRefs()
@@ -2253,6 +2302,57 @@ object DataExportImportManager {
                         ))
                     }
                     database.lifeRoadmapDao().insertDreams(list)
+                }
+
+                // 38d. Scheduled Productivity Reports & Configs
+                val reportConfigsArr = root.optJSONArray("scheduled_report_configs")
+                if (reportConfigsArr != null) {
+                    val list = mutableListOf<ScheduledReportConfigEntity>()
+                    for (i in 0 until reportConfigsArr.length()) {
+                        val obj = reportConfigsArr.getJSONObject(i)
+                        list.add(ScheduledReportConfigEntity(
+                            id = obj.optLong("id", 0L),
+                            profileId = obj.optLong("profileId", 1L),
+                            frequency = obj.getString("frequency"),
+                            isEnabled = obj.optBoolean("isEnabled", false),
+                            deliveryTime = obj.optString("deliveryTime", "20:00"),
+                            weeklyDayOfWeek = obj.optInt("weeklyDayOfWeek", 7),
+                            monthlyDayOfMonth = obj.optInt("monthlyDayOfMonth", 1),
+                            quarterStartMonth = obj.optInt("quarterStartMonth", 1),
+                            yearStartMonth = obj.optInt("yearStartMonth", 1),
+                            retentionDays = if (obj.isNull("retentionDays")) null else obj.optInt("retentionDays"),
+                            lastGeneratedPeriodKey = if (obj.isNull("lastGeneratedPeriodKey")) null else obj.optString("lastGeneratedPeriodKey"),
+                            lastNotifiedPeriodKey = if (obj.isNull("lastNotifiedPeriodKey")) null else obj.optString("lastNotifiedPeriodKey"),
+                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                        ))
+                    }
+                    database.scheduledReportDao().insertConfigs(list)
+                }
+
+                val generatedReportsArr = root.optJSONArray("generated_productivity_reports")
+                if (generatedReportsArr != null) {
+                    val list = mutableListOf<GeneratedProductivityReportEntity>()
+                    for (i in 0 until generatedReportsArr.length()) {
+                        val obj = generatedReportsArr.getJSONObject(i)
+                        list.add(GeneratedProductivityReportEntity(
+                            id = obj.optLong("id", 0L),
+                            profileId = obj.optLong("profileId", 1L),
+                            frequency = obj.getString("frequency"),
+                            periodKey = obj.getString("periodKey"),
+                            periodLabel = obj.optString("periodLabel", ""),
+                            startDateIso = obj.optString("startDateIso", ""),
+                            endDateIso = obj.optString("endDateIso", ""),
+                            title = obj.optString("title", ""),
+                            summaryText = obj.optString("summaryText", ""),
+                            payloadJson = obj.optString("payloadJson", "{}"),
+                            overallScorePercent = obj.optInt("overallScorePercent", 0),
+                            hasData = obj.optBoolean("hasData", false),
+                            isRead = obj.optBoolean("isRead", false),
+                            generatedAt = obj.optLong("generatedAt", System.currentTimeMillis()),
+                            expiresAt = if (obj.isNull("expiresAt")) null else obj.optLong("expiresAt")
+                        ))
+                    }
+                    database.scheduledReportDao().insertReports(list)
                 }
 
                 // 39. MCP Servers

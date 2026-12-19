@@ -75,6 +75,10 @@ import com.example.domain.model.PlanMilestone
 import com.example.domain.model.LifeDream
 import com.example.domain.model.LifeMilestone
 import com.example.domain.model.LifeMilestoneStatus
+import com.example.domain.analytics.GeneratedProductivityReport
+import com.example.domain.analytics.ReportFrequency
+import com.example.domain.analytics.ReportScheduleConfig
+import com.example.notifications.ScheduledReportScheduler
 import com.example.domain.model.TrashItem
 import com.example.domain.model.GamificationProfile
 import com.example.domain.model.HunterRank
@@ -2829,6 +2833,7 @@ class LifeViewModel(
             if (_pendingProfileSwitchId.value == profileId) {
                 _pendingProfileSwitchId.value = null
             }
+            ScheduledReportScheduler.cancelAllForProfile(getApplication(), profileId)
             repository.deleteProfile(profileId)
             com.example.widgets.WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
         }
@@ -3397,6 +3402,73 @@ class LifeViewModel(
         viewModelScope.launch {
             val id = repository.convertDreamToPlan(dreamId, level, targetDateIso)
             onComplete(id)
+        }
+    }
+
+    // --- Issue 18: Scheduled Productivity Reports (Profile-Scoped) ---
+    val reportConfigsFlow: StateFlow<List<ReportScheduleConfig>> = repository.reportScheduleConfigsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = ReportScheduleConfig.defaultsForProfile(1L)
+    )
+
+    val generatedReportsFlow: StateFlow<List<GeneratedProductivityReport>> = repository.generatedReportsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    private val _activeViewingReportId = MutableStateFlow<Long?>(null)
+    val activeViewingReportId: StateFlow<Long?> = _activeViewingReportId.asStateFlow()
+
+    fun setActiveViewingReportId(reportId: Long?) {
+        _activeViewingReportId.value = reportId
+        if (reportId != null) {
+            viewModelScope.launch {
+                repository.markReportAsRead(reportId)
+            }
+        }
+    }
+
+    fun saveReportConfig(config: ReportScheduleConfig) {
+        viewModelScope.launch {
+            val scoped = config.copy(profileId = activeProfileIdFlow.value)
+            repository.saveReportConfig(scoped)
+            ScheduledReportScheduler.scheduleReportForConfig(getApplication(), scoped)
+        }
+    }
+
+    fun generateReportNow(frequency: ReportFrequency, onComplete: (GeneratedProductivityReport?) -> Unit = {}) {
+        viewModelScope.launch {
+            val profileId = activeProfileIdFlow.value
+            val outcome = repository.generateAndPersistReport(
+                profileId = profileId,
+                frequency = frequency,
+                forceRefresh = true,
+                activeViewingReportId = _activeViewingReportId.value
+            )
+            onComplete(outcome.report)
+        }
+    }
+
+    fun deleteGeneratedReport(reportId: Long, onResult: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val profileId = activeProfileIdFlow.value
+            if (_activeViewingReportId.value == reportId) {
+                _activeViewingReportId.value = null
+            }
+            val deleted = repository.deleteGeneratedReport(reportId, profileId)
+            onResult(deleted)
+        }
+    }
+
+    fun cleanupExpiredReportsForActiveProfile(onResult: (Int) -> Unit = {}) {
+        viewModelScope.launch {
+            val removed = repository.cleanupExpiredReports(
+                profileId = activeProfileIdFlow.value,
+                excludeReportId = _activeViewingReportId.value
+            )
+            onResult(removed)
         }
     }
 

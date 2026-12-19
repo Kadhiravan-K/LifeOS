@@ -53,6 +53,9 @@ object NotificationHelper {
     const val CHANNEL_CHALLENGES = "lifeos_challenge_alerts"
     const val CHANNEL_GAMIFICATION = "lifeos_gamification_alerts"
     const val CHANNEL_DAILY_MOMENTUM = "lifeos_discipline_channel"
+    const val CHANNEL_PRODUCTIVITY_REPORTS = "lifeos_productivity_reports"
+
+    const val EXTRA_REPORT_ID = "extra_report_id"
 
     val NOTIFICATION_SOUNDS = listOf("CHIME", "BELL", "DROP", "RADAR", "GENTLE")
 
@@ -175,6 +178,17 @@ object NotificationHelper {
                 enableVibration(true)
             }
             notificationManager.createNotificationChannel(dailyChannel)
+
+            // 10. Scheduled Productivity Reports Channel
+            val reportsChannel = NotificationChannel(
+                CHANNEL_PRODUCTIVITY_REPORTS,
+                "Scheduled Productivity Reports",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Daily, weekly, monthly, quarterly, and yearly productivity report summaries"
+                enableVibration(true)
+            }
+            notificationManager.createNotificationChannel(reportsChannel)
         }
     }
 
@@ -877,6 +891,61 @@ object NotificationHelper {
 
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.notify(3001, notification)
+    }
+
+    fun canPostReportNotifications(context: Context): Boolean {
+        if (!hasNotificationPermission(context)) return false
+        createNotificationChannels(context)
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && !nm.areNotificationsEnabled()) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = nm.getNotificationChannel(CHANNEL_PRODUCTIVITY_REPORTS)
+            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) {
+                return false
+            }
+        }
+        return true
+    }
+
+    fun showProductivityReportNotification(
+        context: Context,
+        reportId: Long,
+        profileId: Long,
+        frequencyOrdinal: Int,
+        title: String,
+        summary: String
+    ): Boolean {
+        if (!canPostReportNotifications(context)) return false
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("extra_destination", "analytics")
+            putExtra("extra_profile_id", profileId)
+            putExtra(EXTRA_REPORT_ID, reportId)
+        }
+        val notificationId = 50_000 + (profileId.toInt().coerceAtLeast(1) * 16) + frequencyOrdinal
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_PRODUCTIVITY_REPORTS)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(summary)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .build()
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notify(notificationId, notification)
+        return true
     }
 
     const val TEST_REMINDER_NOTIFICATION_ID = 77777

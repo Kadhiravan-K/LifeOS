@@ -53,7 +53,8 @@ fun MainScreen(
     viewModel: LifeViewModel,
     modifier: Modifier = Modifier,
     initialDestination: NavigationItem = NavigationItem.HOME,
-    initialOpenQuickAdd: Boolean = false
+    initialOpenQuickAdd: Boolean = false,
+    initialReportId: Long? = null
 ) {
     val navManager = rememberNavigationStateManager(initialDestination = initialDestination)
     val currentItem = navManager.currentDestination
@@ -264,7 +265,8 @@ fun MainScreen(
                         NavigationItem.ANALYTICS -> {
                             AnalyticsScreen(
                                 viewModel = viewModel,
-                                onBack = { navManager.popBack() }
+                                onBack = { navManager.popBack() },
+                                initialReportId = initialReportId
                             )
                         }
 

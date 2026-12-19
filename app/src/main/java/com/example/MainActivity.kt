@@ -240,7 +240,12 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
 
-                            val initialDest = if (intent?.getStringExtra("extra_destination") == "analytics") {
+                            val initialReportId = intent?.getLongExtra(
+                                com.example.notifications.NotificationHelper.EXTRA_REPORT_ID,
+                                -1L
+                            )?.takeIf { it > 0L }
+
+                            val initialDest = if (intent?.getStringExtra("extra_destination") == "analytics" || initialReportId != null) {
                                 com.example.ui.navigation.NavigationItem.ANALYTICS
                             } else {
                                 com.example.ui.navigation.NavigationItem.HOME
@@ -248,7 +253,8 @@ class MainActivity : FragmentActivity() {
                             MainScreen(
                                 viewModel = viewModel,
                                 initialDestination = initialDest,
-                                initialOpenQuickAdd = shouldQuickAdd
+                                initialOpenQuickAdd = shouldQuickAdd,
+                                initialReportId = initialReportId
                             )
                         }
                     }
