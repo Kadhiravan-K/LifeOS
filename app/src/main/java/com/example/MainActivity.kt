@@ -92,6 +92,16 @@ class MainActivity : FragmentActivity() {
         setContent {
             val activeThemeDef by viewModel.activeThemeDefinition.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeModeFlow.collectAsStateWithLifecycle()
+            val privacyShieldEnabled by viewModel.privacyShieldEnabledFlow.collectAsStateWithLifecycle()
+
+            LaunchedEffect(privacyShieldEnabled) {
+                if (privacyShieldEnabled) {
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                }
+            }
+
             val systemDark = isSystemInDarkTheme()
             val isDark = when (themeMode) {
                 "DARK" -> true

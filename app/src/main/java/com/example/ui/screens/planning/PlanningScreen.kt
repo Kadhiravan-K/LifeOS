@@ -97,9 +97,6 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.LifeDatePickerField
 import com.example.ui.viewmodel.LifeViewModel
 import com.example.utils.DateUtils
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /**

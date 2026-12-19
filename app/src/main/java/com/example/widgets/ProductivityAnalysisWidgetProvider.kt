@@ -24,6 +24,15 @@ import kotlinx.coroutines.flow.first
 class ProductivityAnalysisWidgetProvider : AppWidgetProvider() {
 
     companion object {
+        private val ALLOWED_ACTIONS = setOf(
+            AppWidgetManager.ACTION_APPWIDGET_UPDATE,
+            AppWidgetManager.ACTION_APPWIDGET_DELETED,
+            AppWidgetManager.ACTION_APPWIDGET_ENABLED,
+            AppWidgetManager.ACTION_APPWIDGET_DISABLED,
+            AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED,
+            AppWidgetManager.ACTION_APPWIDGET_RESTORED
+        )
+
         fun notifyDataChanged(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             val ids = manager.getAppWidgetIds(
@@ -37,6 +46,12 @@ class ProductivityAnalysisWidgetProvider : AppWidgetProvider() {
                 context.sendBroadcast(intent)
             }
         }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action !in ALLOWED_ACTIONS) return
+        super.onReceive(context, intent)
     }
 
     override fun onUpdate(

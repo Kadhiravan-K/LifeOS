@@ -1,4 +1,25 @@
 <resources>
     <string name="app_name">LifeOS</string>
     <string name="widget_qr_description">LifeOS Quick Reminders cockpit with interactive tiles and instant progress tracking.</string>
+    <string name="widget_qr_header">⚡ Quick Reminders</string>
+    <string name="widget_qr_empty">No Quick Reminders yet.\nTap to open LifeOS.</string>
+    <string name="widget_tile_completed_badge">Completed</string>
+    <string name="widget_habit_master_header">🌱 Habit Master</string>
+    <string name="widget_habit_master_count_placeholder">🌱 0 habits</string>
+    <string name="widget_habit_master_empty">No habits yet. Tap to open LifeOS.</string>
+    <string name="widget_subscriptions_header">💳 Subscriptions</string>
+    <string name="widget_subscriptions_loading">Loading subscriptions…</string>
+    <string name="widget_trackers_header">🛠️ Smart Trackers</string>
+    <string name="widget_trackers_loading">Loading trackers…</string>
+    <string name="widget_analysis_header">📊 Productivity Analysis</string>
+    <string name="widget_analysis_empty">Add tasks and habits to see today\'s indicators.</string>
+    <string name="widget_analysis_tasks_placeholder">Tasks 0 / 0</string>
+    <string name="widget_analysis_habits_placeholder">Habits 0 / 0</string>
+    <string name="widget_analysis_water_placeholder">Water 0 / 2000 ml</string>
+    <string name="widget_radar_header">⚡ LifeOS • Radar</string>
+    <string name="widget_radar_profile_placeholder">👤 Personal</string>
+    <string name="widget_radar_chart_description">Productivity Radar Polygon</string>
+    <string name="widget_radar_score_placeholder">—</string>
+    <string name="widget_radar_tier_placeholder">No data yet</string>
+    <string name="widget_radar_summary_placeholder">Add tasks, habits, or water logs to calculate scores</string>
 </resources>

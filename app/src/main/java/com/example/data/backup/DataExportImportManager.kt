@@ -65,8 +65,9 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.security.MessageDigest
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -174,7 +175,9 @@ object DataExportImportManager {
     suspend fun exportAllData(database: AppDatabase): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
         val timestamp = System.currentTimeMillis()
-        val readableDate = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date(timestamp))
+        val readableDate = Instant.ofEpochMilli(timestamp)
+            .atZone(ZoneId.systemDefault())
+            .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US))
 
         val entityCounts = mutableMapOf<String, Int>()
 

@@ -53,6 +53,7 @@ fun ProfileLockSettingsScreen(
     val activeProfileId by viewModel.activeProfileIdFlow.collectAsState()
     val activeProfile = allProfiles.find { it.id == activeProfileId } ?: ProfileEntity.createDefaultPersonal()
     val securityConfig by viewModel.activeProfileSecurityFlow.collectAsState()
+    val privacyShieldEnabled by viewModel.privacyShieldEnabledFlow.collectAsState()
 
     // Dynamically re-evaluate biometric capability whenever screen resumes
     var biometricStatus by remember { mutableStateOf(ProfileSecurityManager.checkBiometricStatus(context)) }
@@ -395,6 +396,55 @@ fun ProfileLockSettingsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // SEC-05: Privacy Shield (FLAG_SECURE screenshot & app-switcher preview blocker)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)),
+                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Filled.VisibilityOff,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Privacy Shield (Screen Capture Block)",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (privacyShieldEnabled)
+                                "FLAG_SECURE active: screenshots, screen recording, and recent-apps previews are hidden."
+                            else
+                                "Hide recent-apps switcher previews and block screenshots inside LifeOS.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Switch(
+                        checked = privacyShieldEnabled,
+                        onCheckedChange = { enabled ->
+                            viewModel.setPrivacyShieldEnabled(enabled)
+                            actionSuccess = if (enabled) "Privacy Shield enabled (FLAG_SECURE active)" else "Privacy Shield disabled"
+                        },
+                        modifier = Modifier.testTag("privacy_shield_toggle")
+                    )
                 }
             }
         }

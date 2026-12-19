@@ -70,8 +70,9 @@ import com.example.domain.medication.MedicationDoseItem
 import com.example.domain.medication.MedicationItem
 import com.example.domain.medication.MedicationScheduleEngine
 import com.example.ui.viewmodel.LifeViewModel
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -939,7 +940,9 @@ fun MedicationDetailsBottomSheet(
                                     Column {
                                         Text(text = "Scheduled: ${dose.scheduledTime}", fontWeight = FontWeight.Bold, fontSize = 12.sp)
                                         if (dose.actionTimestamp != null) {
-                                            val timeStr = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(dose.actionTimestamp))
+                                            val timeStr = Instant.ofEpochMilli(dose.actionTimestamp)
+                                                .atZone(ZoneId.systemDefault())
+                                                .format(DateTimeFormatter.ofPattern("hh:mm a", Locale.getDefault()))
                                             Text(text = "Logged: $timeStr", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                     }

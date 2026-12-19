@@ -19,7 +19,7 @@
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:text="⚡ LifeOS • Radar"
+            android:text="@string/widget_radar_header"
             android:textColor="#FFFFFF"
             android:textSize="13sp"
             android:textStyle="bold" />
@@ -31,9 +31,9 @@
             android:background="#26FFFFFF"
             android:paddingHorizontal="6dp"
             android:paddingVertical="2dp"
-            android:text="👤 Personal"
+            android:text="@string/widget_radar_profile_placeholder"
             android:textColor="#A1A1AA"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
     </LinearLayout>
 
     <!-- Radar Chart Visual Image -->
@@ -43,7 +43,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginVertical="4dp"
-        android:contentDescription="Productivity Radar Polygon"
+        android:contentDescription="@string/widget_radar_chart_description"
         android:scaleType="fitCenter" />
 
     <!-- Bottom Score & Tier -->
@@ -57,7 +57,7 @@
             android:id="@+id/widget_radar_score"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="85%"
+            android:text="@string/widget_radar_score_placeholder"
             android:textColor="#10B981"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -68,7 +68,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="8dp"
             android:layout_weight="1"
-            android:text="Optimal Flow 🚀"
+            android:text="@string/widget_radar_tier_placeholder"
             android:textColor="#E4E4E7"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -82,7 +82,7 @@
         android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
-        android:text="🎯 80% • 🌱 100% • 💧 75% • 🧭 85% • 🔥 90%"
+        android:text="@string/widget_radar_summary_placeholder"
         android:textColor="#A1A1AA"
-        android:textSize="10sp" />
+        android:textSize="12sp" />
 </LinearLayout>

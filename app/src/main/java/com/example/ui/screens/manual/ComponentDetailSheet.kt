@@ -1478,10 +1478,10 @@ private fun RenderComponentLivePreview(componentId: String) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Default.Security, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(20.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("100% Offline Encrypted Backup", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("100% Offline JSON Backup (SHA-256)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text("Zero network telemetry. All database records export into a secure JSON archive on local device storage.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Zero network telemetry. All database records export into a SHA-256 verified JSON file (stored unencrypted) on local device storage.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = {}, modifier = Modifier.weight(1f)) {

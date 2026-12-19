@@ -136,11 +136,6 @@
                 android:resource="@xml/lifeos_habit_master_widget_info" />
         </receiver>
 
-        <service
-            android:name=".widgets.QuickRemindersRemoteViewsService"
-            android:exported="false"
-            android:permission="android.permission.BIND_REMOTEVIEWS" />
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

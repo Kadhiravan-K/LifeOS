@@ -20,6 +20,8 @@ import com.example.data.local.entities.ProfileEntity
 import com.example.data.local.entities.ProfileSurveyEntity
 import com.example.data.local.entities.ScheduledReportConfigEntity
 import com.example.data.local.entities.SubscriptionEntity
+import com.example.data.local.entities.TaskEntity
+import com.example.data.local.entities.HabitEntity
 import com.example.data.local.entities.TrackerEntity
 import com.example.data.preferences.UserPreferences
 import com.example.data.repository.JsonMappers
@@ -28,8 +30,14 @@ import com.example.domain.legal.LegalDocuments
 import com.example.domain.model.ChallengeRule
 import com.example.domain.reset.ResetCategory
 import com.example.mcp.client.HttpMcpTransport
+import com.example.notifications.DefaultReminderScheduler
+import com.example.ui.screens.settings.SettingsSubpage
+import com.example.ui.screens.settings.getSettingsSearchRegistry
 import com.example.ui.theme.engine.LocalPremiumEntitlementRepository
 import com.example.utils.DateUtils
+import com.example.widgets.HabitMasterWidgetProvider
+import com.example.widgets.ProductivityAnalysisWidgetProvider
+import com.example.widgets.ProductivityRadarWidgetProvider
 import com.example.widgets.QuickRemindersActionReceiver
 import com.example.widgets.QuickRemindersWidgetProvider
 import com.example.widgets.WidgetProfileManager
@@ -267,5 +275,119 @@ class Release401BlockersRegressionUnitTest {
         assertEquals(1, db.scheduledReportDao().getConfigsForProfileList(2L).size)
         assertTrue(db.mcpDao().getAllServersList(1L).isEmpty())
         assertEquals(1, db.mcpDao().getAllServersList(2L).size)
+    }
+
+    @Test
+    fun privacyShieldPreference_defaultsFalse_andPersistsToggle() = runBlocking {
+        assertFalse(prefs.privacyShieldEnabledFlow.first())
+        prefs.setPrivacyShieldEnabled(true)
+        assertTrue(prefs.privacyShieldEnabledFlow.first())
+        prefs.setPrivacyShieldEnabled(false)
+        assertFalse(prefs.privacyShieldEnabledFlow.first())
+    }
+
+    @Test
+    fun settingsRegistry_hasNoFalseEncryptedBackupClaim_andIndexesPrivacyShield() {
+        val registry = getSettingsSearchRegistry()
+        assertFalse(registry.any { it.title.contains("Encrypted Backup", ignoreCase = true) })
+        assertFalse(registry.any { it.subtitle.contains("encrypted", ignoreCase = true) })
+        val lockEntry = registry.firstOrNull { it.subpage == SettingsSubpage.PROFILE_LOCK }
+        assertNotNull(lockEntry)
+        assertTrue(lockEntry!!.keywords.contains("flag_secure"))
+        assertTrue(lockEntry.keywords.contains("privacy shield"))
+    }
+
+    @Test
+    fun toggleTaskAndHabitCompletion_awardsXpToOwnerProfile_notActiveUiProfile() = runBlocking {
+        db.profileDao().insertProfile(ProfileEntity(id = 1L, name = "Personal", type = ProfileEntity.TYPE_PERSONAL, isDefault = true))
+        db.profileDao().insertProfile(ProfileEntity(id = 2L, name = "Work", type = ProfileEntity.TYPE_WORK))
+        prefs.setActiveProfileId(1L)
+
+        val today = DateUtils.todayString()
+        val p2TaskId = db.taskDao().insertTask(
+            TaskEntity(
+                profileId = 2L,
+                title = "Profile 2 Task",
+                category = "Work",
+                dueDateIso = today,
+                priority = "P2"
+            )
+        )
+        val p2HabitId = db.habitDao().insertHabit(
+            HabitEntity(
+                profileId = 2L,
+                title = "Profile 2 Habit",
+                emoji = "💼"
+            )
+        )
+
+        val taskDone = repo.toggleTaskCompletion(p2TaskId, today)
+        val habitDone = repo.toggleHabitCompletion(p2HabitId, today)
+        assertEquals(true, taskDone)
+        assertTrue(habitDone)
+
+        val p1Gamification = db.gamificationDao().getProfile(1L)
+        val p2Gamification = db.gamificationDao().getProfile(2L)
+        assertEquals(0L, p1Gamification?.currentXp ?: 0L)
+        assertEquals(0, p1Gamification?.currentCoins ?: 0)
+        assertTrue((p2Gamification?.currentXp ?: 0L) > 0L)
+        assertTrue((p2Gamification?.currentCoins ?: 0) > 0)
+    }
+
+    @Test
+    fun allWidgetProviders_ignoreSpoofedBroadcastActionsSafely() {
+        val spoofed = Intent("com.evil.SPOOFED_WIDGET_ACTION")
+        QuickRemindersWidgetProvider().onReceive(context, spoofed)
+        HabitMasterWidgetProvider().onReceive(context, spoofed)
+        ProductivityAnalysisWidgetProvider().onReceive(context, spoofed)
+        ProductivityRadarWidgetProvider().onReceive(context, spoofed)
+    }
+
+    @Test
+    fun reminderScheduler_skipsPastDueTaskRemindersFromQuotaCount() = runBlocking {
+        db.profileDao().insertProfile(ProfileEntity(id = 1L, name = "Personal", type = ProfileEntity.TYPE_PERSONAL, isDefault = true))
+        val today = DateUtils.todayString()
+        val tomorrow = DateUtils.addDays(today, 1)
+
+        // Past-due task (yesterday) shouldn't consume alarm slots; future task (tomorrow) should.
+        db.taskDao().insertTask(
+            TaskEntity(
+                profileId = 1L,
+                title = "Yesterday Overdue",
+                category = "General",
+                dueDateIso = DateUtils.addDays(today, -1),
+                dueTime = "00:01",
+                isReminderEnabled = true,
+                priority = "P2"
+            )
+        )
+        db.taskDao().insertTask(
+            TaskEntity(
+                profileId = 1L,
+                title = "Tomorrow Morning",
+                category = "General",
+                dueDateIso = tomorrow,
+                dueTime = "09:00",
+                isReminderEnabled = true,
+                priority = "P1"
+            )
+        )
+
+        val scheduler = DefaultReminderScheduler(context, db, prefs, repo)
+        val result = scheduler.rescheduleAll(horizonDays = 2)
+        assertEquals(1, result.tasksScheduled)
+        assertFalse(result.cappedByLimit)
+    }
+
+    @Test
+    fun legacyQuickRemindersRemoteViewsService_removedFromManifest() {
+        val cn = android.content.ComponentName(context, "com.example.widgets.QuickRemindersRemoteViewsService")
+        val found = try {
+            context.packageManager.getServiceInfo(cn, 0)
+            true
+        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+            false
+        }
+        assertFalse("Legacy dead QuickRemindersRemoteViewsService must not be registered", found)
     }
 }

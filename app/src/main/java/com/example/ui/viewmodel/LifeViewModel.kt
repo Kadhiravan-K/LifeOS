@@ -818,6 +818,19 @@ class LifeViewModel(
         repository.saveProfileSecurity(current.copy(biometricEnabled = enabled, updatedAt = System.currentTimeMillis()))
     }
 
+    // SEC-05: Privacy Shield (FLAG_SECURE) state & toggle
+    val privacyShieldEnabledFlow: StateFlow<Boolean> = preferences.privacyShieldEnabledFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = false
+    )
+
+    fun setPrivacyShieldEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setPrivacyShieldEnabled(enabled)
+        }
+    }
+
     // Legal Consent Flows (Requirement #22)
     val isLegalConsentComplete: StateFlow<Boolean?> = preferences.isLegalConsentComplete
         .map<Boolean, Boolean?> { it }

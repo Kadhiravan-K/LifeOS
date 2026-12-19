@@ -11,7 +11,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingBottom="6dp"
-        android:text="🌱 Habit Master"
+        android:text="@string/widget_habit_master_header"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:textStyle="bold" />
@@ -21,9 +21,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingBottom="4dp"
-        android:text="🌱 0 habits"
+        android:text="@string/widget_habit_master_count_placeholder"
         android:textColor="#A1A1AA"
-        android:textSize="10sp" />
+        android:textSize="12sp" />
 
     <TextView
         android:id="@+id/habit_master_empty"
@@ -31,7 +31,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="No habits yet. Tap to open LifeOS."
+        android:text="@string/widget_habit_master_empty"
         android:textColor="#A1A1AA"
         android:textSize="12sp"
         android:visibility="gone" />

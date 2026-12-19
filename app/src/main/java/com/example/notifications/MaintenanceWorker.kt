@@ -30,7 +30,7 @@ class MaintenanceWorker(
                     WorkManager.initialize(context.applicationContext, config)
                     WorkManager.getInstance(context)
                 }
-                val request = PeriodicWorkRequestBuilder<MaintenanceWorker>(24, TimeUnit.HOURS)
+                val request = PeriodicWorkRequestBuilder<MaintenanceWorker>(12, TimeUnit.HOURS)
                     .build()
                 workManager.enqueueUniquePeriodicWork(
                     WORK_NAME,

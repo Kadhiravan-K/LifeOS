@@ -22,7 +22,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="🛠️ Smart Trackers"
+            android:text="@string/widget_trackers_header"
             android:textColor="#FFFFFF"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -41,7 +41,7 @@
         android:layout_weight="1"
         android:gravity="center_vertical"
         android:lineSpacingExtra="4dp"
-        android:text="Loading trackers..."
+        android:text="@string/widget_trackers_loading"
         android:textColor="#E0E0E0"
         android:textSize="12sp" />
 

@@ -57,9 +57,9 @@ import com.example.domain.model.RecurrenceType
 import com.example.domain.model.TaskItem
 import com.example.domain.recurrence.RecurrenceEngine
 import com.example.utils.DateUtils
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -416,8 +416,10 @@ fun CustomRecurrenceDialog(
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { ms ->
-                        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-                        endDateIso = sdf.format(Date(ms))
+                        endDateIso = Instant.ofEpochMilli(ms)
+                            .atZone(ZoneOffset.UTC)
+                            .toLocalDate()
+                            .format(DateTimeFormatter.ISO_LOCAL_DATE)
                     }
                     showDatePicker = false
                 }) {

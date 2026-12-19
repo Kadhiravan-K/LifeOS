@@ -20,10 +20,6 @@ import com.example.domain.medication.MedicationForm
 import com.example.domain.model.TaskItem
 import com.example.domain.model.TaskReminderItem
 import com.example.utils.DateUtils
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -348,18 +344,21 @@ object NotificationHelper {
             }
         }
 
-        val triggerCal = Calendar.getInstance().apply {
-            try {
-                val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dose.scheduledDateIso) ?: Date()
-                time = parsed
-            } catch (e: Exception) {}
-            set(Calendar.HOUR_OF_DAY, triggerMinutes / 60)
-            set(Calendar.MINUTE, triggerMinutes % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val triggerTimeMillis = try {
+            LocalDate.parse(dose.scheduledDateIso)
+                .atTime(triggerMinutes / 60, triggerMinutes % 60, 0, 0)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        } catch (_: Exception) {
+            LocalDate.now()
+                .atTime(triggerMinutes / 60, triggerMinutes % 60, 0, 0)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
         }
 
-        if (triggerCal.timeInMillis <= System.currentTimeMillis()) return
+        if (triggerTimeMillis <= System.currentTimeMillis()) return
 
         val intent = Intent(context, ReminderBroadcastReceiver::class.java).apply {
             action = ReminderBroadcastReceiver.ACTION_MEDICINE_REMINDER
@@ -385,20 +384,20 @@ object NotificationHelper {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerCal.timeInMillis, pendingIntent)
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
                 } else {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerCal.timeInMillis, pendingIntent)
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
                 }
             } else {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerCal.timeInMillis, pendingIntent)
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
             }
         } catch (se: SecurityException) {
             try {
-                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerCal.timeInMillis, pendingIntent)
+                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
             } catch (_: Exception) {}
         } catch (e: Exception) {
             try {
-                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerCal.timeInMillis, pendingIntent)
+                alarmManager.set(AlarmManager.RTC_WAKEUP, triggerTimeMillis, pendingIntent)
             } catch (_: Exception) {}
         }
     }
@@ -847,19 +846,21 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val calendar = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, hour)
-            set(Calendar.MINUTE, minute)
-            set(Calendar.SECOND, 0)
-            if (before(Calendar.getInstance())) {
-                add(Calendar.DAY_OF_YEAR, 1)
-            }
+        val nowZoned = java.time.ZonedDateTime.now(ZoneId.systemDefault())
+        var triggerZoned = nowZoned
+            .withHour(hour)
+            .withMinute(minute)
+            .withSecond(0)
+            .withNano(0)
+        if (!triggerZoned.isAfter(nowZoned)) {
+            triggerZoned = triggerZoned.plusDays(1)
         }
+        val triggerMillis = triggerZoned.toInstant().toEpochMilli()
 
         try {
             alarmManager.setInexactRepeating(
                 AlarmManager.RTC_WAKEUP,
-                calendar.timeInMillis,
+                triggerMillis,
                 AlarmManager.INTERVAL_DAY,
                 pendingIntent
             )

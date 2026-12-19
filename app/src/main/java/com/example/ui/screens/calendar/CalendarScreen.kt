@@ -97,8 +97,10 @@ import com.example.ui.components.TaskHistoryDialog
 import com.example.ui.viewmodel.CalendarUiState
 import com.example.ui.viewmodel.LifeViewModel
 import com.example.utils.DateUtils
-import java.text.SimpleDateFormat
-import java.util.Date
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -510,7 +512,10 @@ fun CalendarScreen(
                     onClick = {
                         val millis = datePickerState.selectedDateMillis
                         if (millis != null) {
-                            val pickedIso = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(millis))
+                            val pickedIso = Instant.ofEpochMilli(millis)
+                                .atZone(ZoneOffset.UTC)
+                                .toLocalDate()
+                                .format(DateTimeFormatter.ISO_LOCAL_DATE)
                             viewModel.selectCalendarDate(pickedIso)
                         }
                         showDatePickerDialog = false
@@ -1026,9 +1031,9 @@ fun WeekStripView(
 
                 val dayNum = dateIso.takeLast(2)
                 val dayLetter = try {
-                    val d = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).parse(dateIso)
-                    SimpleDateFormat("EEEEE", Locale.getDefault()).format(d ?: Date())
-                } catch (e: Exception) {
+                    LocalDate.parse(dateIso, DateTimeFormatter.ISO_LOCAL_DATE)
+                        .format(DateTimeFormatter.ofPattern("EEEEE", Locale.getDefault()))
+                } catch (_: Exception) {
                     "D"
                 }
 

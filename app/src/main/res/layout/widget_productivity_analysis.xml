@@ -10,7 +10,7 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="📊 Productivity Analysis"
+        android:text="@string/widget_analysis_header"
         android:textColor="#FFFFFF"
         android:textSize="14sp"
         android:textStyle="bold" />
@@ -21,7 +21,7 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:gravity="center"
-        android:text="Add tasks and habits to see today's indicators."
+        android:text="@string/widget_analysis_empty"
         android:textColor="#A1A1AA"
         android:textSize="12sp"
         android:visibility="gone" />
@@ -37,9 +37,9 @@
             android:id="@+id/analysis_task_value"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Tasks 0 / 0"
+            android:text="@string/widget_analysis_tasks_placeholder"
             android:textColor="#E4E4E7"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <ProgressBar
             android:id="@+id/analysis_task_progress"
@@ -56,9 +56,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
-            android:text="Habits 0 / 0"
+            android:text="@string/widget_analysis_habits_placeholder"
             android:textColor="#E4E4E7"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <ProgressBar
             android:id="@+id/analysis_habit_progress"
@@ -75,9 +75,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
-            android:text="Water 0 / 2000 ml"
+            android:text="@string/widget_analysis_water_placeholder"
             android:textColor="#E4E4E7"
-            android:textSize="11sp" />
+            android:textSize="12sp" />
 
         <ProgressBar
             android:id="@+id/analysis_water_progress"

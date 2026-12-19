@@ -91,8 +91,10 @@ class ReminderSchedulerUnitTest {
         // Run scheduler with default 7-day horizon
         val result = scheduler.rescheduleAll(horizonDays = 7)
 
+        // Day 0 at 17:45 is only scheduled if the current local time has not passed it yet.
+        val expectedScheduled = if (java.time.LocalTime.now().isBefore(java.time.LocalTime.of(17, 45))) 7 else 6
         assertEquals("Horizon must be clamped to 7", 7, result.horizonDays)
-        assertEquals("Tasks beyond 7 days must not be scheduled", 7, result.tasksScheduled)
+        assertEquals("Only future tasks within the 7-day horizon must be scheduled", expectedScheduled, result.tasksScheduled)
         assertFalse("Total alarms must not exceed limit", result.cappedByLimit)
     }
 

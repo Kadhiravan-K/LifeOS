@@ -454,5 +454,75 @@ Statuses used strictly: **FIXED** | **PARTIALLY FIXED** | **NOT FIXED** | **REGR
 >
 > All **in-repo code, security, backup data-loss, widget isolation/reboot, versioning, MCP, and R8 minification blockers** are **resolved and verified** (`786/786` unit tests across `96` suites, `0` lint errors/Security warnings, clean `5.74 MB` R8-minified `assembleRelease` APK). However, because release verification on **physical Android hardware (`AUD-10`)** and **Google Play Console / legal prerequisites (`MON-02`, `P5-L4`)** could not be executed in this device-less offline environment, final release sign-off remains **BLOCKED** until those external verification steps pass on a connected Android device/closed test track.
 
+---
+
+## 16. LifeOS v4.0.1 — Final Residual Issue Closure & Independent Regression Audit
+
+**Baseline Continued From:** `a3d08eb802c07843d5c71429f20148ad26882688` on `feat/issue-18-scheduled-productivity-reports`  
+**Audit Date:** 2026-12-19
+
+### 16.1 Residual Issue Status Changes (From Section 15 Baseline)
+
+| Issue ID | Previous Status | New Status | Evidence & Changes Implemented |
+|---|---|---|---|
+| **SEC-05** | NOT FIXED | **FIXED** | Added optional `FLAG_SECURE` Privacy Shield (`KEY_PRIVACY_SHIELD_ENABLED` in `UserPreferences.kt`, `LifeViewModel.privacyShieldEnabledFlow` / `setPrivacyShieldEnabled`, `MainActivity` `LaunchedEffect` toggling `WindowManager.LayoutParams.FLAG_SECURE`, `ProfileLockSettingsScreen` toggle `privacy_shield_toggle`, search registry keywords, and `privacyShieldPreference_defaultsFalse_andPersistsToggle`). |
+| **AUD-06** | NOT FIXED | **FIXED** | Deleted dead `QuickRemindersRemoteViewsService.kt`, removed `<service>` from `AndroidManifest.xml`, deleted 5 unused legacy XML layouts (`widget_quick_reminders.xml`, `widget_quick_reminder_item.xml`, `widget_qr_row_2.xml`, `widget_qr_row_3.xml`, `widget_qr_loading.xml`), and verified removal via `legacyQuickRemindersRemoteViewsService_removedFromManifest`. Confirmed `SubscriptionViewModel` & `TrackerViewModel` are active facades wired into `LifeViewModel` and Essentials screens (not orphaned). |
+| **AUD-09** | NOT FIXED | **FIXED** | Added `@string/...` resources in `app/src/main/res/values/strings.xml`, updated all 6 active widget layouts (`widget_essentials_subscription.xml`, `widget_essentials_tracker.xml`, `widget_habit_master.xml`, `widget_productivity_analysis.xml`, `widget_productivity_radar.xml`, `widget_quick_reminders_v2.xml`) with `contentDescription`, `importantForAccessibility="no"` on decorative shapes, `tools:text` preview placeholders, and `12sp` minimum XML text sizes. **Lint delta:** `ContentDescription` **40 → 0**, `HardcodedText` **36 → 0**, `SmallSp` **27 → 0**, `UselessLeaf` **4 → 0**. |
+| **BG-02** | NOT FIXED | **FIXED** | Updated `DefaultReminderScheduler.rescheduleAll` to filter past-due medication/task reminders before consuming `MAX_ALARMS = 200` and sort candidates P1-first; shortened `MaintenanceWorker` rolling refresh interval from `24h` to `12h`. Updated `ReminderSchedulerUnitTest.testSevenDayHorizonCalculation` for deterministic clock-aware verification and added `reminderScheduler_skipsPastDueTaskRemindersFromQuotaCount`. |
+| **DATA-01 / DATA-02** | NOT FIXED | **PARTIALLY FIXED** | **`DATA-01` FIXED:** Extracted all 25 Room migrations (`MIGRATION_1_2`..`MIGRATION_25_26`) into `app/src/main/java/com/example/data/local/AppDatabaseMigrations.kt` (shrinking `AppDatabase.kt` from `1,665` → `172` lines with zero SQL/schema changes). **`DATA-02` deferred:** Normalizing `TaskEntity` inline JSON columns requires a v27 schema migration and is intentionally deferred to v5.0 to protect existing user data. |
+| **PERF-02** | NOT FIXED | **PARTIALLY FIXED** | Extracted `SettingsRegistry.kt` (`71` lines) and `SettingsHubAndComponents.kt` (`1,065` lines), shrinking `SettingsScreen.kt` from `3,300` → `2,325` lines with zero behavioral changes. Additional per-subpage splitting remains optional post-v4.0.1 maintenance. |
+| **CI-02** | NOT FIXED | **PARTIALLY FIXED** | Active lint warnings reduced from **`183` → `77` (`-58%`)** and baseline-filtered warnings reduced from **`73` → `40`** (`66` stale baseline entries fixed). Remaining `77` warnings are non-error style/dependency notices (`38` `UseKtx`, `10` `UnusedAttribute`, `9` `GradleDependency`, `5` `NestedWeights`, `3` `ObsoleteSdkInt`, `3` `InlinedApi`, `2` `UnusedResources`, `2` `IconLocation`, `2` `VisibleForTests`, `1` `IconDuplicatesConfig`, `1` `UseCompoundDrawables`, `1` `AndroidGradlePluginVersion`, `1` `LintBaseline`, `1` `LintBaselineFixed`). |
+
+### 16.2 Newly Discovered Issues Caught & Fixed in Independent Regression Audit
+
+| New ID | Severity | Finding | Status | Resolution & Verification |
+|---|---|---|---|---|
+| **AUD-11** | High | Cross-profile gamification leak: `LifeRepository.toggleTaskCompletion`, `toggleHabitCompletion`, `evaluateAchievements`, and `checkAndUnlockAchievement` awarded/revoked XP, coins, and achievements on `getActiveProfileId()` instead of the task/habit owner's `profileId` (affecting multi-profile widget taps). | **FIXED** | Passed `targetProfileId = ownerProfileId` across all task/habit completion gamification & achievement calls and switched `CLEAN_SLATE` check to `taskRepository.getTaskItemsWithRemindersForProfile(ownerProfileId)`. Verified by `toggleTaskAndHabitCompletion_awardsXpToOwnerProfile_notActiveUiProfile`. |
+| **AUD-12** | Medium | Missed `SimpleDateFormat` & `Calendar` call sites under `DT-01 / BG-01` in `DataExportImportManager.kt`, `MedicationScheduleEngine.kt`, `NotificationHelper.kt` (`scheduleMedicineDoseAlarm` & `scheduleDailyReminder`), `RecurrenceEditorDialog.kt`, `CalendarScreen.kt`, and `MedicationScreen.kt`, plus unused imports in `TaskAdvancedEditorSheet.kt`, `PlanningScreen.kt`, `SettingsScreen.kt`. | **FIXED** | Migrated all remaining production call sites to `java.time` (`Instant`, `LocalDate`, `ZonedDateTime`, `DateTimeFormatter`). Zero `SimpleDateFormat` references remain in `app/src/main` outside documentation comments. |
+| **AUD-13** | Medium | Residual false `"Encrypted Backup"` strings in `SettingsScreen.kt` (search registry & Data & Storage card) and `ComponentDetailSheet.kt`, plus missing `ALLOWED_ACTIONS` `onReceive` guards / `notifyDataChanged` empty-ID guard on `HabitMasterWidgetProvider`, `ProductivityAnalysisWidgetProvider`, and `ProductivityRadarWidgetProvider` (and missing distinct `data` URI on Radar launch PendingIntent). | **FIXED** | Updated all 3 copy strings to accurately describe SHA-256 verified unencrypted offline JSON backups; added `ALLOWED_ACTIONS` `onReceive` guards and empty-ID / URI safeguards across all widget providers. Verified by `settingsRegistry_hasNoFalseEncryptedBackupClaim_andIndexesPrivacyShield` and `allWidgetProviders_ignoreSpoofedBroadcastActionsSafely`. |
+
+### 16.3 Final Exact Issue Counts by Status (52 Original Audited Items)
+
+| Classification Status | Count | Change vs Section 15 |
+|---|---:|---:|
+| **FIXED** | **42** | +4 (`SEC-05`, `AUD-06`, `AUD-09`, `BG-02`) |
+| **PARTIALLY FIXED** | **7** | +3 (`DATA-01/DATA-02`, `PERF-02`, `CI-02`) |
+| **NOT FIXED** *(Deferred Architecture)* | **1** | −7 (`ARCH-04` Hilt/Koin DI container deferred to v5.0) |
+| **REGRESSED** | **0** | 0 |
+| **UNVERIFIED** *(External Prerequisites)* | **2** | 0 (`MON-02`, `AUD-10`) |
+| **Total Original Audited Issues** | **52** | — |
+
+*(Plus **3** newly discovered audit findings `AUD-11`, `AUD-12`, `AUD-13`: all **FIXED**.)*
+
+### 16.4 Final Verification, Build, Lint & APK Results
+
+| Check | Exact Command | Outcome | Observed Result Details |
+|---|---|---|---|
+| **Unit Tests & androidTest Compile** | `.\gradlew.bat testDebugUnitTest compileDebugAndroidTestKotlin lintDebug assembleDebug --console=plain` | **PASSED** | `96` suites, `792` tests, `0` failures, `0` errors, `0` skipped (`TEST-*.xml` tally); `compileDebugAndroidTestKotlin` clean |
+| **Debug Lint & APK** | *(included above)* | **PASSED** | `lintDebug`: `0` errors, `0` Security warnings, `77` active warnings (`40` baseline-filtered, `66` stale baseline); `app-debug.apk`: `29,476,377` bytes, SHA-256 `0700B7B09C242431CA61F10AEDD81FFC2A8EEFBC626E5B61AB11A30A17131305` |
+| **Release Lint & R8 APK** | `.\gradlew.bat lintRelease assembleRelease --console=plain` | **PASSED** | `lintRelease`: `0` errors, `0` Security warnings, `77` active warnings (`40` baseline-filtered, `66` stale baseline); R8-minified & shrunk `app-release.apk`: `5,740,732` bytes, SHA-256 `4C314AD1A0DF6BEC23E7092FCBF840ED2BF7AE5F257DFE5F2922945022B86EFA` |
+| **Device / Instrumentation QA** | `adb.exe devices` | **NOT RUN (Blocked)** | `List of devices attached` is empty; no emulator installed in host environment |
+
+### 16.5 Reproducible External Verification Runbook (Owner / Hardware / Play Console)
+
+1. **Physical Device & Instrumented Tests (`AUD-10`):**
+   - Connect an Android 7.0–15 device with USB debugging enabled and run:
+     - `.\gradlew.bat connectedDebugAndroidTest` (verifies `ExampleInstrumentedTest` and `RoomMigrationInstrumentationTest`)
+     - Install `app-release.apk` (`adb install -r app/build/outputs/apk/release/app-release.apk`) and verify cold launch, R8 Room queries, JSON export/import round-trip, Profile Lock PIN/Pattern/Biometric prompt, Privacy Shield (`FLAG_SECURE` hides app-switcher thumbnail and blocks screenshots), and all 6 themes (Light & Dark).
+2. **Widgets, Reboot, Doze & Deep-Links (`AUD-10`):**
+   - Pin all 6 widgets (`Quick Reminders`, `Habit Master`, `Subscriptions`, `Smart Trackers`, `Productivity Analysis`, `Productivity Radar`) bound to two different profiles.
+   - Verify tile taps update only the bound profile's tasks/habits/water/XP, resize widgets, reboot device (`adb reboot`), confirm widget data recovers, and verify scheduled report notification tap routes to Analytics report viewer on both cold and warm launch.
+3. **Google Play Console Billing (`MON-02` / `MON-01`):**
+   - Provision subscription SKU `lifeos_premium_monthly` (`P1M` base plan + 7-day free trial offer) in Play Console, add closed-track license testers, and verify purchase, trial, cancellation, grace period, and restore flows on signed AAB.
+4. **Legal & Store Metadata (`P5-L4`):**
+   - Complete legal counsel review of `LegalDocuments.kt` and `PRIVACY.md` (remove `OWNER_REVIEW_DISCLAIMER`), host the finalized Privacy Policy URL, and configure the commercial support email in Play Console.
+
+### 16.6 Final Release Sign-Off Recommendation
+
+> ### Release Recommendation: **BLOCKED** *(Codebase, Accessibility, Security, R8 Release & Regression Gates Passed; Pending Physical Device QA `AUD-10` and External Play Console/Legal Gates `MON-02` / `P5-L4`)*
+>
+> All **in-repository Critical, High, Medium, Accessibility (`AUD-09`), Security (`SEC-05`), Dead Code (`AUD-06`), Migration Extraction (`DATA-01`), Rolling Alarm Quota (`BG-02`), and Independent Audit (`AUD-11..13`)** issues are resolved and verified (`792/792` unit tests, `0` lint errors, `0` Security warnings, `0` active accessibility warnings, clean `5.74 MB` R8-minified `assembleRelease` APK). Public release remains **BLOCKED** solely on unexecuted physical-device verification (`AUD-10`) and external Play Console / legal prerequisites (`MON-02`, `P5-L4`).
+
+
 
 

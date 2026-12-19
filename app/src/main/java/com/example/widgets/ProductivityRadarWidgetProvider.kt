@@ -49,16 +49,27 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
     companion object {
         private const val ACTION_REFRESH_DATA = "com.example.lifeos.ACTION_RADAR_WIDGET_REFRESH"
 
+        private val ALLOWED_ACTIONS = setOf(
+            AppWidgetManager.ACTION_APPWIDGET_UPDATE,
+            AppWidgetManager.ACTION_APPWIDGET_DELETED,
+            AppWidgetManager.ACTION_APPWIDGET_ENABLED,
+            AppWidgetManager.ACTION_APPWIDGET_DISABLED,
+            AppWidgetManager.ACTION_APPWIDGET_OPTIONS_CHANGED,
+            AppWidgetManager.ACTION_APPWIDGET_RESTORED
+        )
+
         fun notifyDataChanged(context: Context) {
-            val intent = Intent(context, ProductivityRadarWidgetProvider::class.java).apply {
-                action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
-                val mgr = AppWidgetManager.getInstance(context)
-                val ids = mgr.getAppWidgetIds(
-                    android.content.ComponentName(context, ProductivityRadarWidgetProvider::class.java)
-                )
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+            val mgr = AppWidgetManager.getInstance(context)
+            val ids = mgr.getAppWidgetIds(
+                android.content.ComponentName(context, ProductivityRadarWidgetProvider::class.java)
+            )
+            if (ids != null && ids.isNotEmpty()) {
+                val intent = Intent(context, ProductivityRadarWidgetProvider::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                context.sendBroadcast(intent)
             }
-            context.sendBroadcast(intent)
         }
 
         /**
@@ -417,10 +428,11 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                         putExtra("extra_destination", "analytics")
                         putExtra("extra_profile_id", targetProfileId)
+                        data = android.net.Uri.parse("lifeos://widget/radar/$widgetId")
                     }
                     val pendingIntent = PendingIntent.getActivity(
                         context,
-                        widgetId,
+                        widgetId * 100 + 53,
                         openIntent,
                         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
                     )
@@ -432,5 +444,11 @@ class ProductivityRadarWidgetProvider : AppWidgetProvider() {
                 // Graceful degradation on database busy or cold start
             }
         }
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action !in ALLOWED_ACTIONS) return
+        super.onReceive(context, intent)
     }
 }

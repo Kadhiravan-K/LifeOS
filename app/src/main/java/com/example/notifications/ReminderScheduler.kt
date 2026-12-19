@@ -364,6 +364,7 @@ class DefaultReminderScheduler(
             true
         }
 
+        val nowMillis = System.currentTimeMillis()
         for (dayOffset in 0..1) {
             if (totalScheduled >= ReminderScheduler.MAX_ALARMS) {
                 capped = true
@@ -379,6 +380,8 @@ class DefaultReminderScheduler(
 
             for (doseEntity in doses) {
                 if (doseEntity.status != "SCHEDULED") continue
+                val triggerEpoch = calculateDoseTriggerEpoch(dateIso, doseEntity.scheduledTime)
+                if (triggerEpoch <= nowMillis) continue
                 if (totalScheduled >= ReminderScheduler.MAX_ALARMS) {
                     capped = true
                     break
@@ -405,7 +408,7 @@ class DefaultReminderScheduler(
             }
         }
 
-        // 3. Task reminders across horizon (days 0 until clampedHorizon)
+        // 3. Task reminders across rolling horizon (prioritize P1 & future-only triggers so past-due never exhaust quota)
         for (dayOffset in 0 until clampedHorizon) {
             if (totalScheduled >= ReminderScheduler.MAX_ALARMS) {
                 capped = true
@@ -424,7 +427,10 @@ class DefaultReminderScheduler(
                 !task.isCompletedForDate &&
                 (task.priority == TaskPriority.P1 || task.isReminderEnabled || task.reminders.isNotEmpty()) &&
                 !task.dueTime.isNullOrBlank()
-            }
+            }.sortedWith(
+                compareByDescending<com.example.domain.model.TaskItem> { it.priority == TaskPriority.P1 }
+                    .thenBy { DateUtils.timeToMinutes(it.dueTime ?: "") }
+            )
 
             for (task in candidateTasks) {
                 if (totalScheduled >= ReminderScheduler.MAX_ALARMS) {
@@ -439,14 +445,22 @@ class DefaultReminderScheduler(
                             capped = true
                             break
                         }
-                        NotificationHelper.scheduleTaskReminderAlarm(context, task, reminder, dateIso)
+                        val result = NotificationHelper.scheduleTaskReminderAlarm(context, task, reminder, dateIso)
+                        if (result.status == TaskAlarmScheduleStatus.SCHEDULED_EXACTLY ||
+                            result.status == TaskAlarmScheduleStatus.SCHEDULED_INEXACTLY
+                        ) {
+                            totalScheduled++
+                            tasksScheduled++
+                        }
+                    }
+                } else if (task.isReminderEnabled || task.priority == TaskPriority.P1) {
+                    val result = NotificationHelper.scheduleTaskAlarm(context, task, dateIso)
+                    if (result.status == TaskAlarmScheduleStatus.SCHEDULED_EXACTLY ||
+                        result.status == TaskAlarmScheduleStatus.SCHEDULED_INEXACTLY
+                    ) {
                         totalScheduled++
                         tasksScheduled++
                     }
-                } else if (task.isReminderEnabled || task.priority == TaskPriority.P1) {
-                    NotificationHelper.scheduleTaskAlarm(context, task, dateIso)
-                    totalScheduled++
-                    tasksScheduled++
                 }
             }
         }

@@ -1,11 +1,8 @@
 package com.example.domain.medication
 
 import com.example.utils.DateUtils
-import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Calendar
-import java.util.Date
 import java.util.Locale
 
 /**
@@ -161,23 +158,9 @@ object MedicationScheduleEngine {
 
     private fun getDayOfWeekUpper(dateIso: String): String {
         return try {
-            val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.US)
-            val date = LocalDate.parse(dateIso, formatter)
-            date.dayOfWeek.name
-        } catch (e: Exception) {
-            val cal = Calendar.getInstance()
-            val parsed = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(dateIso) ?: Date()
-            cal.time = parsed
-            when (cal.get(Calendar.DAY_OF_WEEK)) {
-                Calendar.MONDAY -> "MONDAY"
-                Calendar.TUESDAY -> "TUESDAY"
-                Calendar.WEDNESDAY -> "WEDNESDAY"
-                Calendar.THURSDAY -> "THURSDAY"
-                Calendar.FRIDAY -> "FRIDAY"
-                Calendar.SATURDAY -> "SATURDAY"
-                Calendar.SUNDAY -> "SUNDAY"
-                else -> "MONDAY"
-            }
+            LocalDate.parse(dateIso, DateTimeFormatter.ISO_LOCAL_DATE).dayOfWeek.name
+        } catch (_: Exception) {
+            "MONDAY"
         }
     }
 }

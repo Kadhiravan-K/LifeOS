@@ -142,6 +142,9 @@ class UserPreferences(private val context: Context) {
         val KEY_ANIM_COSMIC_ENABLED = booleanPreferencesKey("anim_cosmic_enabled")
         val KEY_ANIM_GLASS_ENABLED = booleanPreferencesKey("anim_glass_enabled")
 
+        // SEC-05: Optional Privacy Shield (FLAG_SECURE screenshot & app-switcher redaction)
+        val KEY_PRIVACY_SHIELD_ENABLED = booleanPreferencesKey("privacy_shield_enabled")
+
         // Release 3 Phase 9: Model Context Protocol (MCP) Bridge (#3)
         val KEY_MCP_ENABLED = booleanPreferencesKey("mcp_bridge_enabled")
         val KEY_MCP_AUTH_TOKEN = stringPreferencesKey("mcp_auth_token")
@@ -955,6 +958,17 @@ class UserPreferences(private val context: Context) {
                 "cosmic_explorer", "cosmic" -> prefs[KEY_ANIM_COSMIC_ENABLED] = enabled
                 "glass", "glassmorphism" -> prefs[KEY_ANIM_GLASS_ENABLED] = enabled
             }
+        }
+    }
+
+    // SEC-05: Privacy Shield (FLAG_SECURE) Flow (Default false / OFF)
+    val privacyShieldEnabledFlow: kotlinx.coroutines.flow.Flow<Boolean> = context.dataStore.data.map { prefs ->
+        prefs[KEY_PRIVACY_SHIELD_ENABLED] ?: false
+    }
+
+    suspend fun setPrivacyShieldEnabled(enabled: Boolean) {
+        context.dataStore.edit { prefs ->
+            prefs[KEY_PRIVACY_SHIELD_ENABLED] = enabled
         }
     }
 

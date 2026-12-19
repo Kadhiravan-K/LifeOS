@@ -948,6 +948,7 @@ class LifeRepository(
         // Medication tasks are strictly excluded from gamification rewards
         val isMedicationTask = database.medicationDao().getMedicationByTaskId(taskId) != null
         if (!isMedicationTask && entityBefore != null) {
+            val ownerProfileId = entityBefore.profileId
             val eventKey = GamificationEngine.createEventKey("TASK_COMPLETE", taskId.toString(), dateIso)
             if (isCompleted) {
                 val dailyCount = gamificationDao.getDailyRewardedTaskCount(dateIso)
@@ -956,16 +957,19 @@ class LifeRepository(
                     entityBefore.priority
                 )
                 if (xp > 0 || coins > 0) {
-                    awardXpAndCoins(eventKey, xp, coins, "Completed task: ${entityBefore.title}")
+                    awardXpAndCoins(eventKey, xp, coins, "Completed task: ${entityBefore.title}", targetProfileId = ownerProfileId)
                 }
-                val scheduledToday = getTasksForDateFlow(dateIso).first()
-                if (scheduledToday.isNotEmpty() && scheduledToday.all { it.isCompletedForDate }) {
-                    checkAndUnlockAchievement("CLEAN_SLATE")
+                val scheduledToday = taskRepository.getTaskItemsWithRemindersForProfile(ownerProfileId)
+                    .filter { !it.isArchived && RecurrenceEngine.isTaskScheduledOnDate(it, dateIso) }
+                if (scheduledToday.isNotEmpty() && scheduledToday.all {
+                        RecurrenceEngine.isCompletedOnDate(it, dateIso) || (it.recurrenceType == RecurrenceType.NONE && it.isOneTimeCompleted)
+                    }) {
+                    checkAndUnlockAchievement("CLEAN_SLATE", targetProfileId = ownerProfileId)
                 }
             } else {
-                revokeXpAndCoins(eventKey)
+                revokeXpAndCoins(eventKey, targetProfileId = ownerProfileId)
             }
-            evaluateAchievements()
+            evaluateAchievements(targetProfileId = ownerProfileId)
         }
 
         return isCompleted
@@ -1073,16 +1077,18 @@ class LifeRepository(
         habitDao.updateHabit(updated)
 
         // Gamification: Anti-farming event key & habit check-in XP (strictly profile-scoped)
+        val ownerProfileId = entity.profileId
         val eventKey = GamificationEngine.createEventKey("HABIT_COMPLETE", habitId.toString(), dateIso)
-        val allHabitsKey = GamificationEngine.createEventKey("HABITS_ALL_COMPLETE", "p${entity.profileId}", dateIso)
+        val allHabitsKey = GamificationEngine.createEventKey("HABITS_ALL_COMPLETE", "p${ownerProfileId}", dateIso)
         if (isNewlyCompleted) {
             awardXpAndCoins(
                 eventKey,
                 GamificationEngine.XP_HABIT_CHECKIN,
                 GamificationEngine.COINS_HABIT_CHECKIN,
-                "Checked in habit: ${entity.title}"
+                "Checked in habit: ${entity.title}",
+                targetProfileId = ownerProfileId
             )
-            val profileHabits = habitDao.getHabitsForProfileList(entity.profileId)
+            val profileHabits = habitDao.getHabitsForProfileList(ownerProfileId)
             val allDoneToday = profileHabits.isNotEmpty() && profileHabits.all { h ->
                 if (h.id == habitId) true else JsonMappers.parseStringList(h.completedDatesJson).contains(dateIso)
             }
@@ -1091,14 +1097,15 @@ class LifeRepository(
                     allHabitsKey,
                     GamificationEngine.XP_ALL_HABITS_BONUS,
                     GamificationEngine.COINS_ALL_HABITS_BONUS,
-                    "Completed all habits for today!"
+                    "Completed all habits for today!",
+                    targetProfileId = ownerProfileId
                 )
             }
         } else {
-            revokeXpAndCoins(eventKey)
-            revokeXpAndCoins(allHabitsKey)
+            revokeXpAndCoins(eventKey, targetProfileId = ownerProfileId)
+            revokeXpAndCoins(allHabitsKey, targetProfileId = ownerProfileId)
         }
-        evaluateAchievements()
+        evaluateAchievements(targetProfileId = ownerProfileId)
 
         return isNewlyCompleted
     }
@@ -2756,10 +2763,10 @@ class LifeRepository(
         val totalCompletedTasks = profileTasks.count { it.isOneTimeCompleted } + profileTasks.sumOf {
             JsonMappers.parseStringList(it.completedDatesJson).size
         }
-        if (totalCompletedTasks >= 1) checkAndUnlockAchievement("FIRST_TASK")
-        if (totalCompletedTasks >= 10) checkAndUnlockAchievement("TASK_10")
-        if (totalCompletedTasks >= 50) checkAndUnlockAchievement("TASK_50")
-        if (totalCompletedTasks >= 100) checkAndUnlockAchievement("TASK_100")
+        if (totalCompletedTasks >= 1) checkAndUnlockAchievement("FIRST_TASK", profileId)
+        if (totalCompletedTasks >= 10) checkAndUnlockAchievement("TASK_10", profileId)
+        if (totalCompletedTasks >= 50) checkAndUnlockAchievement("TASK_50", profileId)
+        if (totalCompletedTasks >= 100) checkAndUnlockAchievement("TASK_100", profileId)
 
         // 2. Habit streaks (scoped to active profile)
         val profileHabits = habitDao.getHabitsForProfileList(profileId)
@@ -2768,14 +2775,14 @@ class LifeRepository(
         }.toSet()
         val streakInfo = GamificationEngine.calculateStreaks(allHabitDates)
         val maxStreak = maxOf(streakInfo.currentStreak, streakInfo.longestStreak)
-        if (maxStreak >= 3) checkAndUnlockAchievement("STREAK_3")
-        if (maxStreak >= 7) checkAndUnlockAchievement("STREAK_7")
-        if (maxStreak >= 30) checkAndUnlockAchievement("STREAK_30")
+        if (maxStreak >= 3) checkAndUnlockAchievement("STREAK_3", profileId)
+        if (maxStreak >= 7) checkAndUnlockAchievement("STREAK_7", profileId)
+        if (maxStreak >= 30) checkAndUnlockAchievement("STREAK_30", profileId)
 
         // 3. Hydration (scoped to active profile)
         val profileWaterLogs = waterLogDao.getWaterLogsForProfileList(profileId)
         val goalMetCount = profileWaterLogs.count { it.amountMl >= it.goalMl && it.goalMl > 0 }
-        if (goalMetCount >= 5) checkAndUnlockAchievement("HYDRATION_HERO")
+        if (goalMetCount >= 5) checkAndUnlockAchievement("HYDRATION_HERO", profileId)
 
         // 4. Challenge
         val challenge = challengeDao.getChallengeForProfile(profileId)
@@ -2786,22 +2793,22 @@ class LifeRepository(
             val successfulDays = logs.values.count { log ->
                 ruleIds.isNotEmpty() && log.completedRuleIds.containsAll(ruleIds)
             }
-            if (successfulDays >= 7) checkAndUnlockAchievement("CHALLENGE_DAY_7")
-            if (successfulDays >= 30) checkAndUnlockAchievement("CHALLENGE_DAY_30")
-            if (successfulDays >= 75) checkAndUnlockAchievement("CHALLENGE_COMPLETE")
+            if (successfulDays >= 7) checkAndUnlockAchievement("CHALLENGE_DAY_7", profileId)
+            if (successfulDays >= 30) checkAndUnlockAchievement("CHALLENGE_DAY_30", profileId)
+            if (successfulDays >= 75) checkAndUnlockAchievement("CHALLENGE_COMPLETE", profileId)
         }
 
         // 5. Plans (scoped to active profile)
         val planCount = planDao.getPlansForProfileList(profileId).size
-        if (planCount >= 1) checkAndUnlockAchievement("PLANNER_INITIATE")
+        if (planCount >= 1) checkAndUnlockAchievement("PLANNER_INITIATE", profileId)
 
         // 6. Templates
         val installedTemplates = preferences.installedTemplateIds.first()
-        if (installedTemplates.isNotEmpty()) checkAndUnlockAchievement("TEMPLATE_MASTER")
+        if (installedTemplates.isNotEmpty()) checkAndUnlockAchievement("TEMPLATE_MASTER", profileId)
 
         // 7. Level 10
         val profile = gamificationDao.getProfile(profileId)
-        if (profile != null && profile.currentLevel >= 10) checkAndUnlockAchievement("LEVEL_10")
+        if (profile != null && profile.currentLevel >= 10) checkAndUnlockAchievement("LEVEL_10", profileId)
     }
 
     suspend fun resetGamificationProgress(profileId: Long? = null) {
@@ -3269,7 +3276,7 @@ class LifeRepository(
         )
     }
 
-    suspend fun checkAndUnlockAchievement(code: String): Boolean {
+    suspend fun checkAndUnlockAchievement(code: String, targetProfileId: Long? = null): Boolean {
         val achievement = gamificationDao.getAchievement(code) ?: return false
         if (achievement.isUnlocked) return false
         gamificationDao.updateAchievement(
@@ -3282,7 +3289,8 @@ class LifeRepository(
             eventKey = "ACHIEVEMENT_$code",
             xp = achievement.xpReward,
             coins = achievement.coinsReward,
-            description = "Unlocked achievement: ${achievement.title}"
+            description = "Unlocked achievement: ${achievement.title}",
+            targetProfileId = targetProfileId
         )
         return true
     }

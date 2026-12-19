@@ -94,8 +94,6 @@ import com.example.ui.screens.labels.EditLabelBottomSheet
 import com.example.ui.screens.projects.EditProjectBottomSheet
 import com.example.ui.util.resolveMedicationPriority
 import com.example.utils.DateUtils
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
