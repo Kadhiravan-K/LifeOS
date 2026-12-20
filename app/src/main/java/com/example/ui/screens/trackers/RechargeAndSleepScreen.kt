@@ -182,7 +182,7 @@ fun RechargeAndSleepScreen(
                     OutlinedTextField(value = operator, onValueChange = { operator = it }, label = { Text("Operator") }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(value = simLabel, onValueChange = { simLabel = it }, label = { Text("SIM Label") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount (₹)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
+                        OutlinedTextField(value = amount, onValueChange = { amount = it }, label = { Text("Amount") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f))
                     }
                     OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Phone (optional)") }, singleLine = true)
                     OutlinedTextField(value = rechargeDate, onValueChange = { rechargeDate = it }, label = { Text("Recharge Date (YYYY-MM-DD)") }, singleLine = true)

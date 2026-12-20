@@ -105,6 +105,7 @@ fun ObsessionScreen(
     var editingProfile by remember { mutableStateOf<ObsessionProfileEntity?>(null) }
     var showLinkDialog by remember { mutableStateOf(false) }
     var showMilestoneDialog by remember { mutableStateOf(false) }
+    var editingMilestone by remember { mutableStateOf<ObsessionMilestoneEntity?>(null) }
     var pendingDelete by remember { mutableStateOf<ObsessionProfileEntity?>(null) }
 
     val taskMap = remember(tasksState.allTasks) { tasksState.allTasks.associateBy { it.id } }
@@ -452,7 +453,10 @@ fun ObsessionScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
-                            TextButton(onClick = { showMilestoneDialog = true }) {
+                            TextButton(onClick = {
+                                editingMilestone = null
+                                showMilestoneDialog = true
+                            }) {
                                 Icon(Icons.Default.Add, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("Add")
@@ -479,6 +483,12 @@ fun ObsessionScreen(
                                     if (!ms.targetDateIso.isNullOrBlank()) {
                                         Text("Due: ${ms.targetDateIso}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
+                                }
+                                IconButton(onClick = {
+                                    editingMilestone = ms
+                                    showMilestoneDialog = true
+                                }) {
+                                    Icon(Icons.Default.Edit, contentDescription = "Edit milestone", modifier = Modifier.size(18.dp))
                                 }
                                 IconButton(onClick = { scope.launch { repo.deleteMilestone(ms.id) } }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete milestone", modifier = Modifier.size(18.dp))
@@ -578,19 +588,28 @@ fun ObsessionScreen(
     }
 
     if (showMilestoneDialog && selected != null) {
+        val currentMs = editingMilestone
         AddMilestoneDialog(
-            onDismiss = { showMilestoneDialog = false },
-            onAdd = { title, dueIso ->
+            existing = currentMs,
+            onDismiss = {
+                showMilestoneDialog = false
+                editingMilestone = null
+            },
+            onAdd = { title, dueIso, notes ->
                 scope.launch {
                     repo.saveMilestone(
-                        ObsessionMilestoneEntity(
+                        (currentMs ?: ObsessionMilestoneEntity(
                             profileId = activeProfileId,
                             obsessionId = selected.id,
+                            title = title
+                        )).copy(
                             title = title,
-                            targetDateIso = dueIso.ifBlank { null }
+                            targetDateIso = dueIso.ifBlank { null },
+                            notes = notes
                         )
                     )
                     showMilestoneDialog = false
+                    editingMilestone = null
                 }
             }
         )
@@ -757,22 +776,27 @@ private fun LinkCommitmentDialog(
 
 @Composable
 private fun AddMilestoneDialog(
+    existing: ObsessionMilestoneEntity? = null,
     onDismiss: () -> Unit,
-    onAdd: (title: String, targetDateIso: String) -> Unit
+    onAdd: (title: String, targetDateIso: String, notes: String) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var dueDate by remember { mutableStateOf("") }
+    var title by remember { mutableStateOf(existing?.title ?: "") }
+    var dueDate by remember { mutableStateOf(existing?.targetDateIso ?: "") }
+    var notes by remember { mutableStateOf(existing?.notes ?: "") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add Milestone") },
+        title = { Text(if (existing == null) "Add Milestone" else "Edit Milestone") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Milestone Title") }, singleLine = true)
                 OutlinedTextField(value = dueDate, onValueChange = { dueDate = it }, label = { Text("Deadline (YYYY-MM-DD, optional)") }, singleLine = true)
+                OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") })
             }
         },
         confirmButton = {
-            TextButton(enabled = title.isNotBlank(), onClick = { onAdd(title.trim(), dueDate.trim()) }) { Text("Add") }
+            TextButton(enabled = title.isNotBlank(), onClick = { onAdd(title.trim(), dueDate.trim(), notes.trim()) }) {
+                Text(if (existing == null) "Add" else "Save")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

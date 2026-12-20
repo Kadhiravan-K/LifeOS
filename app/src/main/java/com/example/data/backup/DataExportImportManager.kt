@@ -138,7 +138,7 @@ object DataExportImportManager {
     )
 
     /**
-     * Canonical list of all 51 Room v26 entity dataset keys in alphabetical order for deterministic checksumming.
+     * Canonical list of all 62 Room v29 entity dataset keys for deterministic checksumming.
      */
     val ALL_ENTITY_KEYS: List<String> = (ALL_40_ENTITY_KEYS + listOf(
         "generated_productivity_reports",
@@ -154,6 +154,7 @@ object DataExportImportManager {
         "shifts",
         // v4.0.2 (Room v27) entities
         "calculator_history",
+        // Obsession Mode (Room v28) entities
         "obsession_profiles",
         "obsession_commitments",
         "obsession_milestones",

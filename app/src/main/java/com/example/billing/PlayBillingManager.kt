@@ -136,7 +136,7 @@ class PlayBillingManager(
                         }
                     }
                 }
-                if (cont.isActive) cont.resume(Unit) {}
+                if (cont.isActive) cont.resumeWith(Result.success(Unit))
             }
         }
     }

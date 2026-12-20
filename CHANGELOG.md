@@ -23,11 +23,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Subscription Costs, Mobile Recharge & Sleep Trackers (`RechargeAndSleepModels.kt`, `RechargeAndSleepScreen.kt`):** Monthly/annual equivalent cost calculator across all billing cycles, mobile recharge tracker (`28/56/84/365` + custom validity, auto-expiry, countdown), and manual sleep log (Health Connect & UsageStatsManager remain opt-in/consent-gated).
 - **Backup & Restore v28 (62 Entities):** Extended `DataExportImportManager` to export, clear, restore, and SHA-256 checksum all **62** Room v28 entities — including all v27 columns on `tasks`, `habits`, and multi-profile `gamification_profile`, rejecting v2 backups missing `metadata.checksumSha256`.
 
+### Fixed & Hardened (EGM Review Remediation)
+- **Room v29 Schema Hardening (`MIGRATION_28_29`, `29.json`):** Safely deduplicated pre-existing duplicate rows and enforced DB-level `UNIQUE` indexes on `streak_freeze_transactions(eventKey)` and `sleep_logs(profileId, dateIso)`.
+- **Backup & Restore v29 Data-Loss Fix:** Export/restore now preserves all 18 v27 columns on `tasks`, `habits`, and multi-profile `gamification_profile` (with legacy single-object fallback) and rejects format-v2 backups missing `metadata.checksumSha256`.
+- **Focus Timer Persistence & `obsessionId`:** Persisted epoch snapshots across rotation/background/process death, saved completion/finish writes in `NonCancellable`, refreshed `todayIso` dynamically, and added Obsession chip selector.
+- **Centralized DI (`LifeOsContainer.kt`):** Eliminated duplicated inline `AppDatabase.getInstance` / `UserPreferences` / repository construction across `MainScreen`, `SettingsScreen`, `HabitsScreen`, `TasksScreen`, `GamificationScreen`, `ObsessionScreen`, `ObsessionDashboardWidget`, and `FocusTimerScreen`.
+- **`PlayBillingManager` & Scheduler Fixes:** Wrapped `queryProductDetailsAsync` in `suspendCancellableCoroutine`, parsed ISO-8601 `billingPeriod` dynamically, fixed `ReminderScheduler` midnight wrap, preserved `totalPausedDays` in `ObsessionRepository.saveProfile`, and cleared dangling `focus_sessions.obsessionId` on Obsession deletion.
+- **Navigation & Docs Polish:** Assigned distinct Material icons across all 16 customizable `NavigationItem` destinations, removed dormant `PACKAGE_USAGE_STATS` and redundant widget boot filters from `AndroidManifest.xml`, and synced `README.md`, `PRIVACY.md`, `LegalDocuments.kt`, and `BackupRestoreDialog.kt` to Room v29 / 62 entities / 6 themes.
+
 ### Verification
-- `testDebugUnitTest`: **99 suites, 815 tests, 0 failures, 0 errors, 0 skipped** (including `ObsessionModeUnitTest`, `V402UiIntegrationUnitTest`, `V402ModulesAndMigrationUnitTest`, and `Release4BackupRestoreV2UnitTest` across all **62** entities).
-- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `82` warnings, `40` baseline-filtered — `66` stale baseline entries).
-- `assembleDebug`: `30,640,593` bytes (`SHA-256: 66823C0BA09C259932AE74587F207015C05E27B1400DA8230172882D77CF5722`).
-- `assembleRelease` (R8): `5,937,368` bytes (`SHA-256: E920A09CD47A01277399F80CB4AB91E150DF2F975114003DEE21A3E423313DDC`).
+- `testDebugUnitTest`: **102 suites, 822 tests, 0 failures, 0 errors, 0 skipped** (including `EgmReviewFixesUnitTest`, `EgmStructuralFixesUnitTest`, `EgmSchemaHardeningUnitTest`, `ObsessionModeUnitTest`, `V402UiIntegrationUnitTest`, `V402ModulesAndMigrationUnitTest`, and `Release4BackupRestoreV2UnitTest`).
+- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `83` warnings, `40` baseline-filtered — `66` stale baseline entries).
+- `assembleDebug`: `31,477,488` bytes (`SHA-256: 012A9C52BF1AC242D96705CB552554CA8705C01DF27D89F79E38F99B9B876D03`).
+- `assembleRelease` (R8): `5,937,324` bytes (`SHA-256: 7F175E52FAC4EA261AACD15F4A6A6C93B36C642E33FF84670AFBEAB5211CF5EC`).
 - Physical-device / instrumentation QA: **NOT RUN** (0 attached devices; `adb` unavailable in shell `PATH`).
 
 ---
