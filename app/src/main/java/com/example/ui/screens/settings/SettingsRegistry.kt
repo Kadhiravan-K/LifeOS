@@ -19,7 +19,12 @@ enum class SettingsSubpage {
     SCHEDULED_REPORTS,
     PROFILE_LOCK,
     BOTTOM_NAV_CUSTOMIZATION,
-    NAVIGATION_ANIMATIONS
+    NAVIGATION_ANIMATIONS,
+    SHOPPING,
+    EISENHOWER,
+    FOCUS_TIMER,
+    CALCULATOR,
+    RECHARGE_SLEEP
 }
 
 data class SettingsSearchItem(
@@ -67,5 +72,10 @@ fun getSettingsSearchRegistry(
     SettingsSearchItem("User Manual & UI Components Library", "Explore 36 reusable frontend UI components and documentation", "User Manual", SettingsSubpage.USER_MANUAL, listOf("manual", "help", "guide", "components", "frontend", "ui library", "documentation")),
     SettingsSearchItem("Profile Lock & Security", "Configure PIN, password, pattern, biometric security, and Privacy Shield (FLAG_SECURE)", "Legal & Privacy", SettingsSubpage.PROFILE_LOCK, listOf("lock", "pin", "password", "pattern", "biometric", "fingerprint", "face", "security", "app lock", "privacy shield", "screenshot", "flag_secure")),
     SettingsSearchItem("Bottom Navigation Customization", "Customize shortcuts in positions 2 and 4 of five-position bottom bar", "Appearance & Themes", SettingsSubpage.BOTTOM_NAV_CUSTOMIZATION, listOf("bottom nav", "navigation", "slots", "shortcuts", "bar", "customize")),
-    SettingsSearchItem("Navigation Animations", "Toggle themed floating Quick Add button animations for Arcane, Cyber, Adventure, Cosmic, and Glass", "Appearance & Themes", SettingsSubpage.NAVIGATION_ANIMATIONS, listOf("animation", "quick add", "arcane", "cyber", "adventure", "cosmic", "glass", "button", "effects"))
+    SettingsSearchItem("Navigation Animations", "Toggle themed floating Quick Add button animations for Arcane, Cyber, Adventure, Cosmic, and Glass", "Appearance & Themes", SettingsSubpage.NAVIGATION_ANIMATIONS, listOf("animation", "quick add", "arcane", "cyber", "adventure", "cosmic", "glass", "button", "effects")),
+    SettingsSearchItem("Shopping List & Purchase Planner", "Multi-list shopping checklists, partial purchases, pricing, budgets, and spending summaries", "Productivity & Planners", SettingsSubpage.SHOPPING, listOf("shopping", "groceries", "budget", "purchase", "list", "price", "planner")),
+    SettingsSearchItem("Eisenhower Matrix", "Four-quadrant priority board operating on canonical LifeOS tasks", "Productivity & Planners", SettingsSubpage.EISENHOWER, listOf("eisenhower", "matrix", "quadrant", "urgent", "important", "prioritize")),
+    SettingsSearchItem("Focus Timer", "Pomodoro (25/5/15m) and Stopwatch timer with strict mode and session history", "Productivity & Planners", SettingsSubpage.FOCUS_TIMER, listOf("focus", "pomodoro", "timer", "stopwatch", "deep work", "session")),
+    SettingsSearchItem("Multi-Mode Calculator", "Offline standard, scientific, age, date difference, and overnight duration calculator", "Productivity & Planners", SettingsSubpage.CALCULATOR, listOf("calculator", "scientific", "age", "date", "duration", "math", "offline")),
+    SettingsSearchItem("Mobile Recharge & Sleep Trackers", "Recharge validity/expiry countdowns and manual overnight sleep logs", "Productivity & Planners", SettingsSubpage.RECHARGE_SLEEP, listOf("recharge", "sim", "mobile", "validity", "expiry", "sleep", "bedtime", "wake"))
 )

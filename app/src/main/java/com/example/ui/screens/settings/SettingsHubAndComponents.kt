@@ -10,10 +10,14 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.utils.MorseCodeSecretMatcher
+import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -404,6 +408,70 @@ internal fun SettingsHubView(
                     subtitle = "Feature documentation and reusable UI component library",
                     onClick = { onNavigateToSubpage(SettingsSubpage.USER_MANUAL) }
                 )
+            }
+
+            // v4.0.2 Productivity Tools & Planners (respects UserPreferences module visibility)
+            val hubCtx = androidx.compose.ui.platform.LocalContext.current
+            val hubPrefs = remember(hubCtx) { com.example.data.preferences.UserPreferences(hubCtx.applicationContext) }
+            val showShoppingHub by hubPrefs.showModuleShoppingFlow.collectAsStateWithLifecycle(initialValue = true)
+            val showEisenhowerHub by hubPrefs.showModuleEisenhowerFlow.collectAsStateWithLifecycle(initialValue = true)
+            val showFocusHub by hubPrefs.showModuleFocusTimerFlow.collectAsStateWithLifecycle(initialValue = true)
+            val showCalcHub by hubPrefs.showModuleCalculatorFlow.collectAsStateWithLifecycle(initialValue = true)
+            val showRechargeHub by hubPrefs.showModuleRechargesFlow.collectAsStateWithLifecycle(initialValue = true)
+            val showSleepHub by hubPrefs.showModuleSleepFlow.collectAsStateWithLifecycle(initialValue = true)
+            val anyV402Visible = showShoppingHub || showEisenhowerHub || showFocusHub || showCalcHub || showRechargeHub || showSleepHub
+
+            if (anyV402Visible) {
+                Spacer(modifier = Modifier.height(20.dp))
+                Text(
+                    text = "Planners & Productivity Tools",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (showShoppingHub) {
+                        SettingsNavigationCard(
+                            icon = Icons.Default.ShoppingCart,
+                            title = "Shopping List & Purchase Planner",
+                            subtitle = "Multi-list checklists, partial purchases, pricing & budgets",
+                            onClick = { onNavigateToSubpage(SettingsSubpage.SHOPPING) }
+                        )
+                    }
+                    if (showEisenhowerHub) {
+                        SettingsNavigationCard(
+                            icon = Icons.Default.GridView,
+                            title = "Eisenhower Matrix",
+                            subtitle = "Prioritize canonical tasks across four quadrants",
+                            onClick = { onNavigateToSubpage(SettingsSubpage.EISENHOWER) }
+                        )
+                    }
+                    if (showFocusHub) {
+                        SettingsNavigationCard(
+                            icon = Icons.Default.Timer,
+                            title = "Focus Timer",
+                            subtitle = "Pomodoro (25/5/15m), Stopwatch & session history",
+                            onClick = { onNavigateToSubpage(SettingsSubpage.FOCUS_TIMER) }
+                        )
+                    }
+                    if (showCalcHub) {
+                        SettingsNavigationCard(
+                            icon = Icons.Default.Calculate,
+                            title = "Multi-Mode Calculator",
+                            subtitle = "Standard, scientific, age, dates & overnight durations",
+                            onClick = { onNavigateToSubpage(SettingsSubpage.CALCULATOR) }
+                        )
+                    }
+                    if (showRechargeHub || showSleepHub) {
+                        SettingsNavigationCard(
+                            icon = Icons.Default.Schedule,
+                            title = "Mobile Recharge & Sleep Trackers",
+                            subtitle = "Validity countdowns and manual overnight sleep logs",
+                            onClick = { onNavigateToSubpage(SettingsSubpage.RECHARGE_SLEEP) }
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))

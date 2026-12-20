@@ -232,7 +232,8 @@ fun MainScreen(
                                 viewModel = viewModel,
                                 uiState = tasksState,
                                 onNavigateToHabits = { navManager.navigateTo(NavigationItem.HABITS) },
-                                onNavigateToChallenge = { navManager.navigateTo(NavigationItem.CHALLENGE) }
+                                onNavigateToChallenge = { navManager.navigateTo(NavigationItem.CHALLENGE) },
+                                onNavigateToEisenhower = { navManager.navigateTo(NavigationItem.EISENHOWER) }
                             )
                         }
 

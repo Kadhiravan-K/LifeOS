@@ -63,6 +63,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppDatabase
+import com.example.data.preferences.UserPreferences
+import com.example.data.repository.V402Repository
 import com.example.domain.model.AchievementItem
 import com.example.domain.model.RewardItem
 import com.example.domain.gamification.TemporaryPremiumTierPolicy
@@ -86,6 +89,10 @@ fun GamificationScreen(
     val temporaryExpiry by viewModel.temporaryPremiumExpiry.collectAsStateWithLifecycle()
     val isLifetimeActive by viewModel.isLifetimePremiumActive.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+    val database = remember(context) { AppDatabase.getInstance(context.applicationContext) }
+    val userPrefs = remember(context) { UserPreferences(context.applicationContext) }
+    val v402Repository = remember(database, userPrefs) { V402Repository(database, userPrefs) }
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Achievements, 1 = Rewards Shop
     var achievementFilter by remember { mutableStateOf("ALL") } // "ALL", "UNLOCKED", "LOCKED"
@@ -362,6 +369,15 @@ fun GamificationScreen(
                     }
                 }
             }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            StreakFreezeRetentionCard(
+                profileId = activeProfileId,
+                currentCoins = profile.currentCoins,
+                database = database,
+                v402Repository = v402Repository
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 

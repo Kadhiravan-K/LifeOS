@@ -82,12 +82,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.local.AppDatabase
+import com.example.data.local.entities.SavedTaskFilterEntity
+import com.example.data.preferences.UserPreferences
+import com.example.data.repository.V402Repository
+import com.example.domain.task.FilterLogicOperator
+import com.example.domain.task.SmartTaskList
+import com.example.domain.task.TaskFilterEngine
+import com.example.domain.task.TaskGroupMode
+import com.example.domain.task.TaskSortMode
 import com.example.domain.model.ColorOrderingMode
 import com.example.domain.model.LabelItem
 import com.example.domain.model.ProjectItem
@@ -111,8 +121,22 @@ fun TasksScreen(
     uiState: TasksUiState,
     onNavigateToHabits: () -> Unit = {},
     onNavigateToChallenge: () -> Unit = {},
+    onNavigateToEisenhower: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+    val database = remember(context) { AppDatabase.getInstance(context.applicationContext) }
+    val userPrefs = remember(context) { UserPreferences(context.applicationContext) }
+    val v402Repository = remember(database, userPrefs) { V402Repository(database, userPrefs) }
+    val savedFilters by remember(v402Repository, activeProfileId) {
+        v402Repository.getSavedFiltersFlow(activeProfileId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    var selectedSmartList by remember { mutableStateOf(SmartTaskList.ALL) }
+    var activeSavedFilter by remember { mutableStateOf<SavedTaskFilterEntity?>(null) }
+    var taskSortMode by remember { mutableStateOf(TaskSortMode.DUE_DATE) }
+    var taskGroupMode by remember { mutableStateOf(TaskGroupMode.NONE) }
+    var v402ToolbarActive by remember { mutableStateOf(false) }
     var showQuickAddSheet by remember { mutableStateOf(false) }
     var showAdvancedEditorSheet by remember { mutableStateOf(false) }
     var showTemplateBrowserDialog by remember { mutableStateOf(false) }
@@ -636,9 +660,70 @@ fun TasksScreen(
                 }
             }
 
+            // v4.0.2 Smart Lists, Saved Filters, AND/OR Builder, Sort & Group Toolbar
+            Spacer(modifier = Modifier.height(6.dp))
+            TaskV402FilterToolbar(
+                profileId = activeProfileId,
+                v402Repository = v402Repository,
+                savedFilters = savedFilters,
+                selectedSmartList = selectedSmartList,
+                onSelectSmartList = { smart ->
+                    selectedSmartList = smart
+                    v402ToolbarActive = smart != SmartTaskList.ALL || activeSavedFilter != null ||
+                        taskSortMode != TaskSortMode.DUE_DATE || taskGroupMode != TaskGroupMode.NONE
+                },
+                activeSavedFilterId = activeSavedFilter?.id,
+                onApplySavedFilter = { filter ->
+                    activeSavedFilter = filter
+                    v402ToolbarActive = filter != null || selectedSmartList != SmartTaskList.ALL ||
+                        taskSortMode != TaskSortMode.DUE_DATE || taskGroupMode != TaskGroupMode.NONE
+                },
+                sortMode = taskSortMode,
+                onSelectSortMode = { s ->
+                    taskSortMode = s
+                    v402ToolbarActive = true
+                },
+                groupMode = taskGroupMode,
+                onSelectGroupMode = { g ->
+                    taskGroupMode = g
+                    v402ToolbarActive = g != TaskGroupMode.NONE || selectedSmartList != SmartTaskList.ALL || activeSavedFilter != null
+                },
+                onOpenEisenhower = onNavigateToEisenhower
+            )
+
+            val displayedTasks = remember(
+                uiState.filteredTasks,
+                uiState.allTasks,
+                uiState.selectedDateIso,
+                v402ToolbarActive,
+                selectedSmartList,
+                activeSavedFilter,
+                taskSortMode
+            ) {
+                if (!v402ToolbarActive) {
+                    uiState.filteredTasks
+                } else {
+                    val saved = activeSavedFilter
+                    val filtered = if (saved != null) {
+                        val conds = TaskFilterEngine.parseConditions(saved.conditionsJson)
+                        val logic = runCatching { FilterLogicOperator.valueOf(saved.logicOperator) }
+                            .getOrDefault(FilterLogicOperator.AND)
+                        TaskFilterEngine.applyConditions(uiState.allTasks, logic, conds, uiState.selectedDateIso)
+                    } else if (selectedSmartList != SmartTaskList.ALL) {
+                        TaskFilterEngine.filterBySmartList(uiState.allTasks, selectedSmartList, uiState.selectedDateIso)
+                    } else {
+                        uiState.filteredTasks
+                    }
+                    TaskFilterEngine.sortTasks(filtered, taskSortMode)
+                }
+            }
+            val groupedTasks = remember(displayedTasks, taskGroupMode) {
+                TaskFilterEngine.groupTasks(displayedTasks, taskGroupMode)
+            }
+
             // Task List
             Spacer(modifier = Modifier.height(8.dp))
-            if (uiState.filteredTasks.isEmpty()) {
+            if (displayedTasks.isEmpty()) {
                 val emptyMessage = when (uiState.selectedFilter) {
                     "Inbox" -> "No tasks in your Inbox. You're all clear!"
                     "Today" -> "No tasks scheduled for today. Take a breather!"
@@ -661,7 +746,7 @@ fun TasksScreen(
                         .fillMaxSize()
                         .testTag("task_grid")
                 ) {
-                    items(uiState.filteredTasks, key = { it.id }) { task ->
+                    items(displayedTasks, key = { it.id }) { task ->
                         val isSelected = uiState.selectedTaskIds.contains(task.id)
 
                         TaskGridCard(
@@ -687,34 +772,77 @@ fun TasksScreen(
                         .fillMaxSize()
                         .testTag("task_list")
                 ) {
-                    items(uiState.filteredTasks, key = { it.id }) { task ->
-                        val isSelected = uiState.selectedTaskIds.contains(task.id)
+                    if (taskGroupMode == TaskGroupMode.NONE) {
+                        items(displayedTasks, key = { it.id }) { task ->
+                            val isSelected = uiState.selectedTaskIds.contains(task.id)
 
-                        TaskCard(
-                            task = task,
-                            onToggleComplete = { viewModel.toggleTask(task.id, uiState.selectedDateIso) },
-                            onToggleSubtask = { subtaskId -> viewModel.toggleSubtask(task.id, subtaskId) },
-                            onEdit = {
-                                taskToEdit = task
-                                showAdvancedEditorSheet = true
-                            },
-                            onDelete = { viewModel.deleteTask(task.id) },
-                            onDuplicate = { viewModel.duplicateTask(task.id) },
-                            onArchive = { viewModel.setTaskArchived(task.id, !task.isArchived) },
-                            onReschedule = { taskToReschedule = task },
-                            onSkip = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
-                                { viewModel.skipOccurrence(task.id, uiState.selectedDateIso) }
-                            } else null,
-                            onPauseToggle = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
-                                { viewModel.setTaskPaused(task.id, !task.isPaused) }
-                            } else null,
-                            onViewHistory = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
-                                { historyTask = task }
-                            } else null,
-                            isSelectionMode = uiState.isSelectionMode,
-                            isSelected = isSelected,
-                            onSelectToggle = { viewModel.toggleTaskSelection(task.id) }
-                        )
+                            TaskCard(
+                                task = task,
+                                onToggleComplete = { viewModel.toggleTask(task.id, uiState.selectedDateIso) },
+                                onToggleSubtask = { subtaskId -> viewModel.toggleSubtask(task.id, subtaskId) },
+                                onEdit = {
+                                    taskToEdit = task
+                                    showAdvancedEditorSheet = true
+                                },
+                                onDelete = { viewModel.deleteTask(task.id) },
+                                onDuplicate = { viewModel.duplicateTask(task.id) },
+                                onArchive = { viewModel.setTaskArchived(task.id, !task.isArchived) },
+                                onReschedule = { taskToReschedule = task },
+                                onSkip = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                    { viewModel.skipOccurrence(task.id, uiState.selectedDateIso) }
+                                } else null,
+                                onPauseToggle = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                    { viewModel.setTaskPaused(task.id, !task.isPaused) }
+                                } else null,
+                                onViewHistory = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                    { historyTask = task }
+                                } else null,
+                                isSelectionMode = uiState.isSelectionMode,
+                                isSelected = isSelected,
+                                onSelectToggle = { viewModel.toggleTaskSelection(task.id) }
+                            )
+                        }
+                    } else {
+                        groupedTasks.forEach { (groupTitle, groupItems) ->
+                            item(key = "group_header_$groupTitle") {
+                                Text(
+                                    text = "$groupTitle (${groupItems.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(groupItems, key = { "${groupTitle}_${it.id}" }) { task ->
+                                val isSelected = uiState.selectedTaskIds.contains(task.id)
+
+                                TaskCard(
+                                    task = task,
+                                    onToggleComplete = { viewModel.toggleTask(task.id, uiState.selectedDateIso) },
+                                    onToggleSubtask = { subtaskId -> viewModel.toggleSubtask(task.id, subtaskId) },
+                                    onEdit = {
+                                        taskToEdit = task
+                                        showAdvancedEditorSheet = true
+                                    },
+                                    onDelete = { viewModel.deleteTask(task.id) },
+                                    onDuplicate = { viewModel.duplicateTask(task.id) },
+                                    onArchive = { viewModel.setTaskArchived(task.id, !task.isArchived) },
+                                    onReschedule = { taskToReschedule = task },
+                                    onSkip = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                        { viewModel.skipOccurrence(task.id, uiState.selectedDateIso) }
+                                    } else null,
+                                    onPauseToggle = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                        { viewModel.setTaskPaused(task.id, !task.isPaused) }
+                                    } else null,
+                                    onViewHistory = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                        { historyTask = task }
+                                    } else null,
+                                    isSelectionMode = uiState.isSelectionMode,
+                                    isSelected = isSelected,
+                                    onSelectToggle = { viewModel.toggleTaskSelection(task.id) }
+                                )
+                            }
+                        }
                     }
                     item {
                         Spacer(modifier = Modifier.height(80.dp))

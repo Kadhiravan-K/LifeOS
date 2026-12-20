@@ -67,6 +67,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudUpload
@@ -288,6 +289,71 @@ fun SettingsScreen(
             com.example.ui.screens.analytics.ProductivityReportsScreen(
                 viewModel = viewModel,
                 onBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
+        SettingsSubpage.SHOPPING -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+            val activeProfId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+            com.example.ui.screens.shopping.ShoppingScreen(
+                profileId = activeProfId,
+                repository = v402Repo,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
+        SettingsSubpage.EISENHOWER -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+            com.example.ui.screens.productivity.EisenhowerMatrixScreen(
+                viewModel = viewModel,
+                v402Repository = v402Repo,
+                database = db,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
+        SettingsSubpage.FOCUS_TIMER -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+            val activeProfId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+            com.example.ui.screens.productivity.FocusTimerScreen(
+                profileId = activeProfId,
+                repository = v402Repo,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
+        SettingsSubpage.CALCULATOR -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+            val activeProfId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+            com.example.ui.screens.calculator.CalculatorScreen(
+                profileId = activeProfId,
+                repository = v402Repo,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
+        SettingsSubpage.RECHARGE_SLEEP -> {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+            val activeProfId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+            com.example.ui.screens.trackers.RechargeAndSleepScreen(
+                profileId = activeProfId,
+                repository = v402Repo,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
             )
             return
         }
@@ -1721,6 +1787,52 @@ fun SettingsScreen(
                     Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text("Open Daily Planning Wizard")
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                // v4.0.2 Module Visibility Toggles (persisted in UserPreferences)
+                val v402Ctx = androidx.compose.ui.platform.LocalContext.current
+                val v402Prefs = remember(v402Ctx) { com.example.data.preferences.UserPreferences(v402Ctx.applicationContext) }
+                val visScope = androidx.compose.runtime.rememberCoroutineScope()
+                val showShopping by v402Prefs.showModuleShoppingFlow.collectAsStateWithLifecycle(initialValue = true)
+                val showEisenhower by v402Prefs.showModuleEisenhowerFlow.collectAsStateWithLifecycle(initialValue = true)
+                val showFocus by v402Prefs.showModuleFocusTimerFlow.collectAsStateWithLifecycle(initialValue = true)
+                val showCalc by v402Prefs.showModuleCalculatorFlow.collectAsStateWithLifecycle(initialValue = true)
+                val showRecharge by v402Prefs.showModuleRechargesFlow.collectAsStateWithLifecycle(initialValue = true)
+                val showSleep by v402Prefs.showModuleSleepFlow.collectAsStateWithLifecycle(initialValue = true)
+
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Module Visibility (Settings Hub)", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            "Show or hide v4.0.2 planner and utility shortcuts on the Settings Hub.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        NotificationToggleRow("Shopping List & Purchase Planner", showShopping) { v ->
+                            visScope.launch { v402Prefs.setModuleVisibility("shopping", v) }
+                        }
+                        NotificationToggleRow("Eisenhower Matrix", showEisenhower) { v ->
+                            visScope.launch { v402Prefs.setModuleVisibility("eisenhower", v) }
+                        }
+                        NotificationToggleRow("Focus Timer", showFocus) { v ->
+                            visScope.launch { v402Prefs.setModuleVisibility("focus_timer", v) }
+                        }
+                        NotificationToggleRow("Multi-Mode Calculator", showCalc) { v ->
+                            visScope.launch { v402Prefs.setModuleVisibility("calculator", v) }
+                        }
+                        NotificationToggleRow("Mobile Recharge Tracker", showRecharge) { v ->
+                            visScope.launch { v402Prefs.setModuleVisibility("recharges", v) }
+                        }
+                        NotificationToggleRow("Sleep Log Tracker", showSleep) { v ->
+                            visScope.launch { v402Prefs.setModuleVisibility("sleep", v) }
+                        }
+                    }
                 }
             }
         }

@@ -25,9 +25,13 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.data.local.AppDatabase
+import com.example.data.preferences.UserPreferences
+import com.example.data.repository.V402Repository
 import com.example.domain.model.HabitItem
 import com.example.ui.components.CalendarHeatmapView
 import com.example.ui.components.EmptyStateCard
@@ -47,6 +51,15 @@ fun HabitsScreen(
     var editingHabit by remember { mutableStateOf<HabitItem?>(null) }
     var selectedDetailHabitId by remember { mutableStateOf<Long?>(null) }
     val heatmapShowDates by viewModel.heatmapShowDatesHabits.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+    val database = remember(context) { AppDatabase.getInstance(context.applicationContext) }
+    val userPrefs = remember(context) { UserPreferences(context.applicationContext) }
+    val v402Repository = remember(database, userPrefs) { V402Repository(database, userPrefs) }
+    val habitEntities by remember(database, activeProfileId) {
+        database.habitDao().getHabitsForProfile(activeProfileId)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val habitEntityMap = remember(habitEntities) { habitEntities.associateBy { it.id } }
 
     Scaffold(
         floatingActionButton = {
@@ -117,22 +130,33 @@ fun HabitsScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(uiState.habits, key = { it.id }) { habit ->
-                        HabitCard(
-                            habit = habit,
-                            onToggle = {
-                                viewModel.toggleHabit(habit.id, uiState.selectedDateIso)
-                            },
-                            onEdit = {
-                                editingHabit = habit
-                                showHabitModal = true
-                            },
-                            onDelete = {
-                                viewModel.deleteHabit(habit.id)
-                            },
-                            onClick = {
-                                selectedDetailHabitId = habit.id
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HabitCard(
+                                habit = habit,
+                                onToggle = {
+                                    viewModel.toggleHabit(habit.id, uiState.selectedDateIso)
+                                },
+                                onEdit = {
+                                    editingHabit = habit
+                                    showHabitModal = true
+                                },
+                                onDelete = {
+                                    viewModel.deleteHabit(habit.id)
+                                },
+                                onClick = {
+                                    selectedDetailHabitId = habit.id
+                                }
+                            )
+                            val entity = habitEntityMap[habit.id]
+                            if (entity != null) {
+                                HabitV402EnhancedCardFooter(
+                                    habit = entity,
+                                    todayIso = uiState.selectedDateIso,
+                                    v402Repository = v402Repository,
+                                    database = database
+                                )
                             }
-                        )
+                        }
                     }
                     item {
                         Spacer(modifier = Modifier.height(72.dp))

@@ -11,20 +11,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Room v27 Schema & Safe Migration (`MIGRATION_26_27`):** Non-destructively extended `tasks`, `habits`, and `gamification_profile` and added 8 new profile-isolated tables (`saved_task_filters`, `shopping_lists`, `shopping_items`, `focus_sessions`, `streak_freeze_transactions`, `mobile_recharges`, `sleep_logs`, `calculator_history`), exporting schema `27.json`.
-- **Habits Enhancement (`HabitV402Models.kt`):** Added `BINARY`, `NEGATIVE`, and `MEASURABLE` habit types, target operators (`AT_LEAST`, `AT_MOST`, `EXACT`), daily progress calculation, frequency rules (`DAILY`, `X_PER_WEEK`, `SELECTED_DAYS`, `EVERY_X_DAYS`), and skip/pause streak preservation.
-- **Task Management Enhancement (`TaskFilterEngine.kt`):** Added `parentTaskId` nested subtask support, `manualOrderIndex`, Smart Lists (`TODAY`, `TOMORROW`, `UPCOMING_7_DAYS`, `OVERDUE`, `NO_DATE`, `COMPLETED`), AND/OR multi-condition filter builder with saved/pinned filters (`SavedTaskFilterEntity`), sorting, and grouping.
+- **Habits Enhancement (`HabitV402Models.kt`, `HabitV402Controls.kt`):** Added `BINARY`, `NEGATIVE`, and `MEASURABLE` habit types, target operators (`AT_LEAST`, `AT_MOST`, `EXACT`), daily progress calculation, frequency rules (`DAILY`, `X_PER_WEEK`, `SELECTED_DAYS`, `EVERY_X_DAYS`), and skip/pause streak preservation — embedded directly into `HabitsScreen`.
+- **Task Management Enhancement (`TaskFilterEngine.kt`, `TaskV402Toolbar.kt`):** Added `parentTaskId` nested subtask support, `manualOrderIndex`, Smart Lists (`TODAY`, `TOMORROW`, `UPCOMING_7_DAYS`, `OVERDUE`, `NO_DATE`, `COMPLETED`), AND/OR multi-condition filter builder with saved/pinned filters (`SavedTaskFilterEntity`), sorting, grouping, and Eisenhower Matrix shortcut — embedded directly into `TasksScreen`.
 - **Shopping List & Purchase Planner (`ShoppingModels.kt`, `ShoppingScreen.kt`):** Multi-list planner with categories, priorities, units, estimated/actual unit prices, partial purchases, budget remaining & over-budget warnings, summaries, filtering, sorting, reordering, and profile isolation.
 - **Eisenhower Matrix & Focus Timer (`EisenhowerAndFocusModels.kt`, `EisenhowerMatrixScreen.kt`, `FocusTimerScreen.kt`):** Canonical-task 4-quadrant matrix (no duplicated tasks) with configurable rules and quadrant reassignment; Pomodoro (`25/5/15m`) & Stopwatch timer with strict mode, persisted history, and background/process-recreation-safe epoch snapshots.
 - **Offline Multi-Mode Calculator Suite (`CalculatorEngine.kt`, `CalculatorScreen.kt`):** Standard/scientific expression parser (DEG/RAD, live preview, persisted history), exact age calculator (incl. leap-day birthdays), date difference (inclusive/exclusive + business days), date add/sub, overnight time duration, and chained duration math.
-- **Gamification Streak Freeze & Retention (`V402Repository.kt`):** Idempotent streak freeze grant/coin-redemption/consume transactions (`StreakFreezeTransactionEntity`), personal-best tracking, and configurable late-night streak saver settings.
+- **Gamification Streak Freeze & Retention (`V402Repository.kt`, `StreakFreezeRetentionCard.kt`):** Idempotent streak freeze grant/coin-redemption/consume transactions (`StreakFreezeTransactionEntity`), personal-best tracking, and configurable late-night streak saver settings — embedded directly into `GamificationScreen`.
+- **Settings Hub Integration & Module Visibility (`SettingsRegistry.kt`, `SettingsScreen.kt`, `SettingsHubAndComponents.kt`):** Added all 5 v4.0.2 module destinations to `SettingsSubpage`, Settings Search Registry, and the Settings Hub ("Planners & Productivity Tools"), dynamically gated by persisted `UserPreferences.setModuleVisibility(...)` toggles.
 - **Subscription Costs, Mobile Recharge & Sleep Trackers (`RechargeAndSleepModels.kt`, `RechargeAndSleepScreen.kt`):** Monthly/annual equivalent cost calculator across all billing cycles, mobile recharge tracker (`28/56/84/365` + custom validity, auto-expiry, countdown), and manual sleep log (Health Connect & UsageStatsManager remain opt-in/consent-gated).
 - **Backup & Restore v27:** Extended `DataExportImportManager` to export, clear, restore, and SHA-256 checksum all **59** Room v27 entities (extracting `exportExtendedEntities` / `exportV402Entities` / `restoreV402Entities` to avoid JVM 64KB `invokeSuspend` bytecode limit).
 
 ### Verification
-- `testDebugUnitTest`: **97 suites, 803 tests, 0 failures, 0 errors, 0 skipped** (including `V402ModulesAndMigrationUnitTest` and `Release4BackupRestoreV2UnitTest` across all 59 entities).
-- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `77` warnings, `40` baseline-filtered — zero new warnings introduced).
-- `assembleDebug`: `28,860,123` bytes (`SHA-256: 3607E722AACA75467C03F16DAA603B48BF10FDE0C9EA9EC7DC75BFA40A9DEBDD`).
-- `assembleRelease` (R8): `5,855,424` bytes (`SHA-256: 40968E287BD80A079B5D60599FBFB29664B8F4ED466948C76BAFA1C8203388B7`).
+- `testDebugUnitTest`: **98 suites, 807 tests, 0 failures, 0 errors, 0 skipped** (including `V402UiIntegrationUnitTest`, `V402ModulesAndMigrationUnitTest`, and `Release4BackupRestoreV2UnitTest` across all 59 entities).
+- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `77` warnings, `40` baseline-filtered — `66` stale baseline entries; zero new warnings introduced).
+- `assembleDebug`: `29,590,632` bytes (`SHA-256: DA87D089701E848168CAC935536F4DD430D77D92EF1F9F1B8B69D6C322D83B4D`).
+- `assembleRelease` (R8): `5,888,192` bytes (`SHA-256: 5E609DC28053885CD7B7625D99AECF687146BA0B6BE1E010D9618BA57CC01BE3`).
+- Physical-device / instrumentation QA: **NOT RUN** (0 attached `adb` devices).
 
 ---
 
