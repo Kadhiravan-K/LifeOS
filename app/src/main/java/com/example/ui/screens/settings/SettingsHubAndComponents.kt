@@ -419,9 +419,8 @@ internal fun SettingsHubView(
             val showCalcHub by hubPrefs.showModuleCalculatorFlow.collectAsStateWithLifecycle(initialValue = true)
             val showRechargeHub by hubPrefs.showModuleRechargesFlow.collectAsStateWithLifecycle(initialValue = true)
             val showSleepHub by hubPrefs.showModuleSleepFlow.collectAsStateWithLifecycle(initialValue = true)
-            val anyV402Visible = showShoppingHub || showEisenhowerHub || showFocusHub || showCalcHub || showRechargeHub || showSleepHub
 
-            if (anyV402Visible) {
+            run {
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
                     text = "Planners & Productivity Tools",

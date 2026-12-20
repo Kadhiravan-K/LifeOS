@@ -54,7 +54,13 @@ fun ObsessionScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val todayIso = remember { DateUtils.todayString() }
+    var todayIso by remember { mutableStateOf(DateUtils.todayString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            todayIso = DateUtils.todayString()
+        }
+    }
     val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
     val db = remember(context) { AppDatabase.getInstance(context.applicationContext) }
     val repo = remember(db) { ObsessionRepository(db) }

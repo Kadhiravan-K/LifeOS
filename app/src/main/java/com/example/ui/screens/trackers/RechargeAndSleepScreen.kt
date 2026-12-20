@@ -43,7 +43,13 @@ fun RechargeAndSleepScreen(
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
-    val todayIso = remember { DateUtils.todayString() }
+    var todayIso by remember { mutableStateOf(DateUtils.todayString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            todayIso = DateUtils.todayString()
+        }
+    }
     var tab by remember { mutableStateOf(TrackerSuiteTab.RECHARGE) }
 
     val recharges by repository.getMobileRechargesFlow(profileId).collectAsStateWithLifecycle(initialValue = emptyList())

@@ -44,7 +44,8 @@ class ObsessionRepository(
 
     suspend fun saveProfile(profile: ObsessionProfileEntity): Long = database.withTransaction {
         val now = System.currentTimeMillis()
-        val normalizedTarget = ObsessionEngine.calculateTargetDateIso(profile.startDateIso, profile.durationDays)
+        val effectiveDuration = (profile.durationDays + profile.totalPausedDays).coerceAtLeast(1)
+        val normalizedTarget = ObsessionEngine.calculateTargetDateIso(profile.startDateIso, effectiveDuration)
         val existingList = dao.getProfilesForProfileList(profile.profileId)
         val shouldBePrimary = profile.isPrimary || existingList.isEmpty()
 

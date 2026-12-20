@@ -29,7 +29,7 @@ LifeOS is an offline-first, local-first personal productivity and execution oper
 
 ### 2. On-Device Data Storage
 All information entered into LifeOS is stored exclusively on your local device:
-- **Room SQLite Database (`lifeos_database.db` v26, 51 entities)**: Contains user-created entities including profiles, profile surveys, lock hashes, tasks, subtasks, recurrence patterns, project workspaces, habits, daily habit logs, reminders, medication profiles, trackers, subscriptions, shifts, Give & Get transactions, Life Roadmap milestones/dreams, glossary learning data, scheduled productivity reports, gamification state, and MCP configurations.
+- **Room SQLite Database (`lifeos_database.db` v28, 62 entities)**: Contains user-created entities including profiles, profile surveys, lock hashes, tasks (nested subtasks, Eisenhower assignments, manual ordering), recurrence patterns, project workspaces, saved task filters, habits (binary/negative/measurable, schedules, skip/pause history), daily habit logs, reminders, medication profiles, trackers, subscriptions, shifts, Give & Get transactions, Life Roadmap milestones/dreams, shopping lists & items, focus sessions, streak freeze transactions, mobile recharges, sleep logs, calculator history, Obsession Mode profiles/commitments/milestones, glossary learning data, scheduled productivity reports, gamification state, and MCP configurations.
 - **Jetpack DataStore Preferences**: Stores local application configuration such as active theme IDs, appearance geometry, feedback settings, and notification channel configurations.
 
 ### 3. User Accounts and Identity
@@ -54,7 +54,7 @@ LifeOS offers an optional monthly Premium subscription for cosmetic visual envir
 - **Automatic Renewal**: Subscriptions automatically renew monthly until cancelled by the user.
 - **Cancellation Anytime**: Users may cancel their subscription at any time directly through Google Play (**Google Play Store → Account → Payments & Subscriptions → Subscriptions**). A direct shortcut to this management screen is provided inside LifeOS settings and purchase dialogs.
 - **Entitlement on Cancellation**: If cancelled, Premium benefits remain active until the conclusion of the current prepaid billing period.
-- **Non-Destructive Downgrade Policy**: When a subscription ends or expires, the visual theme smoothly reverts to the default Genesis theme. **No user-created data (tasks, habits, projects, notes, reminders, or backups) will ever be deleted, locked, or restricted upon expiration.** All core productivity tools remain 100% free and functional.
+- **Non-Destructive Downgrade Policy**: When a subscription ends or expires, the visual theme smoothly reverts to the default **LifeOS Minimal** theme. **No user-created data (tasks, habits, projects, notes, reminders, or backups) will ever be deleted, locked, or restricted upon expiration.** All core productivity tools remain 100% free and functional.
 
 ### 7. Google Play Data Safety Declaration Reference
 For Google Play Console Data Safety review:

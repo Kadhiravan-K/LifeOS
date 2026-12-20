@@ -586,16 +586,19 @@ class DefaultReminderScheduler(
         val taskStartMins = DateUtils.timeToMinutes(timeStr)
         if (taskStartMins < 0) return -1L
 
-        var triggerMinutes = if (isSpecificTime) minsBefore else taskStartMins - minsBefore
-        if (triggerMinutes < 0) triggerMinutes = 0
-
         val date = try {
             LocalDate.parse(dateIso)
         } catch (_: Exception) {
             LocalDate.now()
         }
-        return date
-            .atTime(triggerMinutes / 60, triggerMinutes % 60, 0, 0)
+        val triggerDateTime = if (isSpecificTime) {
+            val clamped = minsBefore.coerceIn(0, 24 * 60 - 1)
+            date.atTime(clamped / 60, clamped % 60, 0, 0)
+        } else {
+            date.atTime(taskStartMins / 60, taskStartMins % 60, 0, 0)
+                .minusMinutes(minsBefore.coerceAtLeast(0).toLong())
+        }
+        return triggerDateTime
             .atZone(ZoneId.systemDefault())
             .toInstant()
             .toEpochMilli()

@@ -82,7 +82,7 @@ import java.util.Locale
  * LifeOS Backup & Restore System (Format v2).
  *
  * Provides complete, verifiable, transactional export and REPLACE_ALL restore
- * covering all 40 Room database entities across 18 schema versions.
+ * covering all 62 Room database entities (schema v28).
  */
 object DataExportImportManager {
 
@@ -285,6 +285,10 @@ object DataExportImportManager {
                 put("projectId", t.projectId ?: JSONObject.NULL)
                 put("profileId", t.profileId)
                 put("createdAt", t.createdAt)
+                // v4.0.2 (Room v27)
+                put("parentTaskId", t.parentTaskId ?: JSONObject.NULL)
+                put("eisenhowerQuadrant", t.eisenhowerQuadrant ?: JSONObject.NULL)
+                put("manualOrderIndex", t.manualOrderIndex)
             })
         }
         root.put("tasks", tasksArr)
@@ -305,6 +309,17 @@ object DataExportImportManager {
                 put("orderIndex", h.orderIndex)
                 put("profileId", h.profileId)
                 put("createdAt", h.createdAt)
+                // v4.0.2 (Room v27)
+                put("habitType", h.habitType)
+                put("unit", h.unit)
+                put("targetValue", h.targetValue)
+                put("targetOperator", h.targetOperator)
+                put("frequencyType", h.frequencyType)
+                put("frequencyCount", h.frequencyCount)
+                put("frequencyDays", h.frequencyDays)
+                put("dailyValuesJson", h.dailyValuesJson)
+                put("skippedDatesJson", h.skippedDatesJson)
+                put("isPaused", h.isPaused)
             })
         }
         root.put("habits", habitsArr)
@@ -506,18 +521,27 @@ object DataExportImportManager {
         }
         root.put("plan_task_cross_refs", planRefsArr)
 
-        // 16. Gamification Profile
-        val gamProfile = database.gamificationDao().getProfile()
-        if (gamProfile != null) {
-            entityCounts["gamification_profile"] = 1
-            root.put("gamification_profile", JSONObject().apply {
-                put("currentXp", gamProfile.currentXp)
-                put("currentCoins", gamProfile.currentCoins)
-                put("currentLevel", gamProfile.currentLevel)
-                put("hunterRank", gamProfile.hunterRank)
+        // 16. Gamification Profiles (multi-profile + v27 retention fields)
+        val gamProfiles = database.gamificationDao().getAllProfilesList()
+        entityCounts["gamification_profile"] = gamProfiles.size
+        val gamArr = JSONArray()
+        gamProfiles.forEach { gp ->
+            gamArr.put(JSONObject().apply {
+                put("id", gp.id)
+                put("currentXp", gp.currentXp)
+                put("currentCoins", gp.currentCoins)
+                put("currentLevel", gp.currentLevel)
+                put("hunterRank", gp.hunterRank)
+                put("streakFreezeCount", gp.streakFreezeCount)
+                put("bestStreak", gp.bestStreak)
+                put("lastStreakDateIso", gp.lastStreakDateIso ?: JSONObject.NULL)
+                put("streakSaverEnabled", gp.streakSaverEnabled)
+                put("streakSaverTime", gp.streakSaverTime)
+                put("updatedAt", gp.updatedAt)
             })
-        } else {
-            entityCounts["gamification_profile"] = 0
+        }
+        if (gamProfiles.isNotEmpty()) {
+            root.put("gamification_profile", gamArr)
         }
 
         // 17. XP Events
@@ -1211,10 +1235,13 @@ object DataExportImportManager {
 
         val metaObj = root.optJSONObject("metadata")
         val expectedChecksum = metaObj?.optString("checksumSha256")
-        val isLegacy = (formatVersion < 2 || expectedChecksum.isNullOrBlank())
+        val isLegacy = (formatVersion < 2)
 
         var isChecksumValid: Boolean? = null
-        if (!isLegacy && !expectedChecksum.isNullOrBlank()) {
+        if (!isLegacy) {
+            if (expectedChecksum.isNullOrBlank()) {
+                return ValidationResult.Invalid("Integrity validation failed: Backup v$formatVersion is missing metadata.checksumSha256.")
+            }
             val actualChecksum = computePayloadChecksum(root)
             if (actualChecksum != expectedChecksum) {
                 return ValidationResult.Invalid("Integrity validation failed: Checksum mismatch. The backup file may be corrupt or modified.")
@@ -1566,7 +1593,18 @@ object DataExportImportManager {
                             completedDatesJson = obj.optString("completedDatesJson", "[]"),
                             orderIndex = obj.optInt("orderIndex", 0),
                             profileId = obj.optLong("profileId", 1L),
-                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            // v4.0.2 (Room v27)
+                            habitType = obj.optString("habitType", "BINARY"),
+                            unit = obj.optString("unit", ""),
+                            targetValue = obj.optDouble("targetValue", 1.0),
+                            targetOperator = obj.optString("targetOperator", "AT_LEAST"),
+                            frequencyType = obj.optString("frequencyType", "DAILY"),
+                            frequencyCount = obj.optInt("frequencyCount", 1),
+                            frequencyDays = obj.optString("frequencyDays", ""),
+                            dailyValuesJson = obj.optString("dailyValuesJson", "{}"),
+                            skippedDatesJson = obj.optString("skippedDatesJson", "[]"),
+                            isPaused = obj.optBoolean("isPaused", false)
                         ))
                     }
                     database.habitDao().insertAll(list)
@@ -1721,7 +1759,11 @@ object DataExportImportManager {
                             isQuickReminder = obj.optBoolean("isQuickReminder", false),
                             projectId = if (obj.isNull("projectId")) null else obj.optLong("projectId"),
                             profileId = obj.optLong("profileId", 1L),
-                            createdAt = obj.optLong("createdAt", System.currentTimeMillis())
+                            createdAt = obj.optLong("createdAt", System.currentTimeMillis()),
+                            // v4.0.2 (Room v27)
+                            parentTaskId = if (obj.isNull("parentTaskId")) null else obj.optLong("parentTaskId"),
+                            eisenhowerQuadrant = if (obj.isNull("eisenhowerQuadrant")) null else obj.optString("eisenhowerQuadrant"),
+                            manualOrderIndex = obj.optInt("manualOrderIndex", 0)
                         ))
                     }
                     database.taskDao().insertTasks(list)
@@ -1840,16 +1882,42 @@ object DataExportImportManager {
                     database.planDao().insertPlanTaskCrossRefs(list)
                 }
 
-                // 16. Gamification Profile
-                val profObj = root.optJSONObject("gamification_profile")
-                if (profObj != null) {
-                    database.gamificationDao().insertOrUpdateProfile(GamificationProfileEntity(
-                        id = 1,
-                        currentXp = profObj.optLong("currentXp", 0L),
-                        currentCoins = profObj.optInt("currentCoins", 0),
-                        currentLevel = profObj.optInt("currentLevel", 1),
-                        hunterRank = profObj.optString("hunterRank", "E")
-                    ))
+                // 16. Gamification Profiles (multi-profile array + legacy single-object fallback)
+                val profArr = root.optJSONArray("gamification_profile")
+                if (profArr != null) {
+                    for (i in 0 until profArr.length()) {
+                        val obj = profArr.getJSONObject(i)
+                        database.gamificationDao().insertOrUpdateProfile(GamificationProfileEntity(
+                            id = obj.optLong("id", 1L),
+                            currentXp = obj.optLong("currentXp", 0L),
+                            currentCoins = obj.optInt("currentCoins", 0),
+                            currentLevel = obj.optInt("currentLevel", 1),
+                            hunterRank = obj.optString("hunterRank", "E"),
+                            streakFreezeCount = obj.optInt("streakFreezeCount", 0),
+                            bestStreak = obj.optInt("bestStreak", 0),
+                            lastStreakDateIso = if (obj.isNull("lastStreakDateIso")) null else obj.optString("lastStreakDateIso"),
+                            streakSaverEnabled = obj.optBoolean("streakSaverEnabled", false),
+                            streakSaverTime = obj.optString("streakSaverTime", "21:30"),
+                            updatedAt = obj.optLong("updatedAt", System.currentTimeMillis())
+                        ))
+                    }
+                } else {
+                    val profObj = root.optJSONObject("gamification_profile")
+                    if (profObj != null) {
+                        database.gamificationDao().insertOrUpdateProfile(GamificationProfileEntity(
+                            id = profObj.optLong("id", 1L),
+                            currentXp = profObj.optLong("currentXp", 0L),
+                            currentCoins = profObj.optInt("currentCoins", 0),
+                            currentLevel = profObj.optInt("currentLevel", 1),
+                            hunterRank = profObj.optString("hunterRank", "E"),
+                            streakFreezeCount = profObj.optInt("streakFreezeCount", 0),
+                            bestStreak = profObj.optInt("bestStreak", 0),
+                            lastStreakDateIso = if (profObj.isNull("lastStreakDateIso")) null else profObj.optString("lastStreakDateIso"),
+                            streakSaverEnabled = profObj.optBoolean("streakSaverEnabled", false),
+                            streakSaverTime = profObj.optString("streakSaverTime", "21:30"),
+                            updatedAt = profObj.optLong("updatedAt", System.currentTimeMillis())
+                        ))
+                    }
                 }
 
                 // 17. XP Events

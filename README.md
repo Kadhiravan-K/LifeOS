@@ -2,12 +2,12 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android-green.svg)](https://developer.android.com)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-purple.svg)](https://kotlinlang.org)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
 [![Privacy](https://img.shields.io/badge/Privacy-Local--First-success.svg)](PRIVACY.md)
-[![Database](https://img.shields.io/badge/Room%20DB-v19%20SQLite-orange.svg)](app/src/main/java/com/example/data/local/AppDatabase.kt)
+[![Database](https://img.shields.io/badge/Room%20DB-v28%20SQLite-orange.svg)](app/src/main/java/com/example/data/local/AppDatabase.kt)
 
-> **LifeOS** is a privacy-first, local-first native Android productivity and life operating system developed by **Kadhiravan**. Built with Jetpack Compose Material 3, Room SQLite (v19, 40 entities), and Clean MVVM architecture.
+> **LifeOS v4.0.2** is a privacy-first, local-first native Android productivity and life operating system developed by **Kadhiravan**. Built with Jetpack Compose Material 3, Room SQLite (**v28, 62 entities**), and multi-profile offline storage.
 
 ---
 
@@ -55,34 +55,35 @@ LifeOS is built with strict privacy and architectural guarantees:
 - **Horizontally Scrollable Habit Strip**: Compact, scrollable habit tracker providing quick one-tap check-ins.
 - **75 Hard Presets**: Official 75 Hard, 75 Soft, and 75 Medium with integrated hydration targets, two-a-day workouts, reading targets, and progress tracking.
 
-### 🎨 14 Handcrafted Theme Environments
-1. **Genesis (Default Free)**: Clean, high-contrast obsidian & gold distraction-free neutral theme.
-2. **Cyberpunk Neon**: High-contrast neon teal and ultraviolet laser accents.
-3. **Tokyo Sakura**: Soft blossom pinks and calm paper lanterns.
-4. **Retro Terminal 1984**: Vintage amber CRT phosphor aesthetic.
-5. **Obsidian Minimalist**: Pure monochrome AMOLED black and white.
-6. **Nordic Frost**: Glacial blue, ice crystal reflections, and crisp lines.
-7. **Solar Flare**: Vibrant coronal gold, embers, and energetic amber.
-8. **Velvet Midnight**: Royal deep purple and dark midnight blues.
-9. **Emerald Forest**: Lush moss greens and organic nature tones.
-10. **Sunset Horizon**: Warm gradient dusk oranges and twilight purples.
-11. **Royal Amethyst**: Regal violet with gold filigree highlights.
-12. **Synthwave 80s**: Retro-futuristic magenta, cyan grids, and sunset neon.
-13. **Monokai Pro**: Classic code editor palette tuned for focus.
-14. **Deep Abyssal**: Ocean abyss navy with bioluminescent accents.
+### 🎨 6 Handcrafted Theme Environments
+1. **LifeOS Minimal (Default Free):** Clean, distraction-free light/dark baseline.
+2. **Arcane Academy:** Warm scholarly parchment and gold motif.
+3. **Cyber Nexus:** High-contrast neon cyan and dark futuristic grid.
+4. **Adventure Realm:** Crisp RPG-inspired emerald and gold aesthetic.
+5. **Cosmic Explorer:** Deep-space navy and starlight accents.
+6. **Glass Theme (Glassmorphism):** Translucent layered surfaces and modern depth.
+
+### 🧭 Plain-English Feature Guide
+- **Obsession Mode:** Focus on a meaningful objective (career, coding, study, fitness, business, skills) with daily non-negotiables linked directly to existing Tasks & Habits, milestones, focus tracking, transparent insights, and a Recovery & Balance Guard.
+- **Hunter Ranks (Gamification):** XP, coins, levels, tiered achievements, personal bests, and idempotent Streak Freezes earned from completing tasks and habits.
+- **Honeycomb Dashboard:** Customizable hexagonal shortcut grid on the Home screen.
+- **Shopping List, Eisenhower Matrix, Focus Timer, Calculator, Mobile Recharge & Sleep Trackers:** Accessible via Settings Hub (**Planners & Productivity Tools**) and customizable bottom navigation slots.
+- **Give & Get Ledger:** Track money or items lent and borrowed locally.
+- **Scheduled Productivity Reports:** Daily, Weekly, Monthly, Quarterly, and Yearly local summaries computed strictly from persisted records.
+- **MCP Bridge (Optional / Developer):** Local/LAN or HTTPS Model Context Protocol endpoint connector for power users.
 
 ### 💾 Safe Offline Backup & Restore
-- **Deterministic JSON Export & Import (v1 and v2)**: Complete snapshot of all 40 database entities, tasks, habits, challenge progress, and honeycomb layouts.
-- **Version 19 Room SQLite Database**: Enforces strict foreign-key integrity with automatic orphan quarantine and zero silent data loss.
+- **Deterministic JSON Export & Import (v1 and v2):** Complete SHA-256 checksummed snapshot of all **62** database entities across all profiles (stored unencrypted unless protected by your storage environment).
+- **Version 28 Room SQLite Database:** Non-destructive migrations with zero destructive fallback.
 
 ---
 
 ## 🛠️ Tech Stack & Architecture
 
-- **Language:** [Kotlin 2.0.21](https://kotlinlang.org/)
+- **Language:** [Kotlin 2.2.10](https://kotlinlang.org/)
 - **UI Framework:** [Jetpack Compose Material 3](https://developer.android.com/jetpack/compose)
 - **Architecture:** Unidirectional Data Flow (UDF), MVVM, and Repository Pattern
-- **Local Persistence:** [Room SQLite v6](https://developer.android.com/training/data-storage/room) & [DataStore Preferences](https://developer.android.com/topic/libraries/architecture/datastore)
+- **Local Persistence:** [Room SQLite (v28, 62 entities)](https://developer.android.com/training/data-storage/room) & [DataStore Preferences](https://developer.android.com/topic/libraries/architecture/datastore)
 - **Asynchronous Flow:** Kotlin Coroutines & `StateFlow`
 - **Background Work & Alarms:** `AlarmManager` (with `SCHEDULE_EXACT_ALARM`) and `WorkManager`
 - **Audio & Haptics:** Android `SoundPool` and `Vibrator`
@@ -99,7 +100,7 @@ LifeOS is built with strict privacy and architectural guarantees:
 ### Step-by-Step Setup
 ```bash
 # 1. Clone the repository
-git clone https://github.com/kadhiravan/LifeOS.git
+git clone https://github.com/Kadhiravan-K/LifeOS.git
 cd LifeOS
 
 # 2. Compile Debug Sources
@@ -118,7 +119,7 @@ Output APK is located at:
 
 ## 🧪 Unit Testing
 
-LifeOS includes a comprehensive, 100% offline JVM unit test suite (104 passing tests across 8 test suites) covering:
+LifeOS includes a comprehensive JVM/Robolectric unit test suite (**815+ passing tests across 99+ test suites**) covering:
 - Recurrence patterns and edge cases (leap years, month-end clamping, skipped occurrences)
 - Schedule conflict detection (sleep windows, overlapping slots, duplicate items)
 - Axial hexagonal geometry calculations and cube-coordinate rounding inverse mapping

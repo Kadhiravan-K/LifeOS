@@ -158,6 +158,11 @@ private fun SavedFilterBuilderDialog(
                         FilterChip(selected = field == f, onClick = { field = f }, label = { Text(f.label, fontSize = 11.sp) })
                     }
                 }
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterOperator.entries.forEach { candidate ->
+                        FilterChip(selected = op == candidate, onClick = { op = candidate }, label = { Text(candidate.label, fontSize = 11.sp) })
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = value,
