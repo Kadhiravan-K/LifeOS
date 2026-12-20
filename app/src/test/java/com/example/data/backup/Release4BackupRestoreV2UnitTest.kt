@@ -128,7 +128,7 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(2, root.getInt("version"))
         assertEquals(2, root.getInt("formatVersion"))
         assertEquals("4.0.2", root.getString("appVersion"))
-        assertEquals(28, root.getInt("databaseVersion"))
+        assertEquals(29, root.getInt("databaseVersion"))
         assertTrue("Export must contain metadata block", root.has("metadata"))
 
         val metadata = root.getJSONObject("metadata")

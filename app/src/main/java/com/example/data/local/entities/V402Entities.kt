@@ -116,7 +116,11 @@ data class FocusSessionEntity(
 // =========================================================================
 @Entity(
     tableName = "streak_freeze_transactions",
-    indices = [Index("profileId"), Index("timestamp")]
+    indices = [
+        Index("profileId"),
+        Index("timestamp"),
+        Index(value = ["eventKey"], unique = true)
+    ]
 )
 data class StreakFreezeTransactionEntity(
     @PrimaryKey(autoGenerate = true)
@@ -163,7 +167,11 @@ data class MobileRechargeEntity(
 // =========================================================================
 @Entity(
     tableName = "sleep_logs",
-    indices = [Index("profileId"), Index("dateIso")]
+    indices = [
+        Index("profileId"),
+        Index("dateIso"),
+        Index(value = ["profileId", "dateIso"], unique = true)
+    ]
 )
 data class SleepLogEntity(
     @PrimaryKey(autoGenerate = true)

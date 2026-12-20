@@ -80,7 +80,7 @@ LifeOS is designed from the ground up around user sovereignty, digital privacy, 
 - 100% On-Device Processing: Everything you enter stays on your local device.
 
 2. WHAT DATA IS STORED ON YOUR DEVICE
-LifeOS creates local records in your device's private sandboxed SQLite database (Room v28) and DataStore preferences:
+LifeOS creates local records in your device's private sandboxed SQLite database (Room v29) and DataStore preferences:
 - Task items, descriptions, due dates, and recurrence rules.
 - Habits, streaks, challenge progress, and water intake logs.
 - Medication names, dosage instructions, times, and adherence logs.

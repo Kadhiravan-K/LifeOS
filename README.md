@@ -5,9 +5,9 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
 [![Privacy](https://img.shields.io/badge/Privacy-Local--First-success.svg)](PRIVACY.md)
-[![Database](https://img.shields.io/badge/Room%20DB-v28%20SQLite-orange.svg)](app/src/main/java/com/example/data/local/AppDatabase.kt)
+[![Database](https://img.shields.io/badge/Room%20DB-v29%20SQLite-orange.svg)](app/src/main/java/com/example/data/local/AppDatabase.kt)
 
-> **LifeOS v4.0.2** is a privacy-first, local-first native Android productivity and life operating system developed by **Kadhiravan**. Built with Jetpack Compose Material 3, Room SQLite (**v28, 62 entities**), and multi-profile offline storage.
+> **LifeOS v4.0.2** is a privacy-first, local-first native Android productivity and life operating system developed by **Kadhiravan**. Built with Jetpack Compose Material 3, Room SQLite (**v29, 62 entities**), and multi-profile offline storage.
 
 ---
 

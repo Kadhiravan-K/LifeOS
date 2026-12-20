@@ -1784,3 +1784,32 @@ val MIGRATION_27_28 = object : Migration(27, 28) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_milestones_targetDateIso` ON `obsession_milestones` (`targetDateIso`)")
     }
 }
+
+/**
+ * Room v28 → v29: EGM Schema Hardening.
+ * Deduplicates any pre-existing duplicate rows safely (keeping latest id) and enforces
+ * DB-level UNIQUE constraints on:
+ * - streak_freeze_transactions(eventKey) for strict idempotency
+ * - sleep_logs(profileId, dateIso) to prevent duplicate entries for the same wake date
+ */
+val MIGRATION_28_29 = object : Migration(28, 29) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Deduplicate streak_freeze_transactions by eventKey (keep highest id)
+        db.execSQL("""
+            DELETE FROM `streak_freeze_transactions`
+            WHERE `id` NOT IN (
+                SELECT MAX(`id`) FROM `streak_freeze_transactions` GROUP BY `eventKey`
+            )
+        """.trimIndent())
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_streak_freeze_transactions_eventKey` ON `streak_freeze_transactions` (`eventKey`)")
+
+        // 2. Deduplicate sleep_logs by (profileId, dateIso) (keep highest id)
+        db.execSQL("""
+            DELETE FROM `sleep_logs`
+            WHERE `id` NOT IN (
+                SELECT MAX(`id`) FROM `sleep_logs` GROUP BY `profileId`, `dateIso`
+            )
+        """.trimIndent())
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sleep_logs_profileId_dateIso` ON `sleep_logs` (`profileId`, `dateIso`)")
+    }
+}

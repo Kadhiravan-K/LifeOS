@@ -88,7 +88,7 @@ object DataExportImportManager {
 
     const val BACKUP_FORMAT_VERSION = 2
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
-    const val DATABASE_VERSION = 28
+    const val DATABASE_VERSION = 29
     const val MAX_BACKUP_SIZE_BYTES = 50_000_000
 
     /**

@@ -90,7 +90,7 @@ import com.example.data.local.entities.WaterLogEntity
         com.example.data.local.entities.ObsessionCommitmentEntity::class,
         com.example.data.local.entities.ObsessionMilestoneEntity::class
     ],
-    version = 28,
+    version = 29,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -182,7 +182,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_24_25,
                         MIGRATION_25_26,
                         MIGRATION_26_27,
-                        MIGRATION_27_28
+                        MIGRATION_27_28,
+                        MIGRATION_28_29
                     )
                     .build()
                 INSTANCE = instance
