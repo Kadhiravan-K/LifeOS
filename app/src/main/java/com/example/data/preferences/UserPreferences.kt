@@ -145,6 +145,14 @@ class UserPreferences(private val context: Context) {
         // SEC-05: Optional Privacy Shield (FLAG_SECURE screenshot & app-switcher redaction)
         val KEY_PRIVACY_SHIELD_ENABLED = booleanPreferencesKey("privacy_shield_enabled")
 
+        // v4.0.2 Configurable Module Visibility
+        val KEY_SHOW_MODULE_SHOPPING = booleanPreferencesKey("show_module_shopping")
+        val KEY_SHOW_MODULE_EISENHOWER = booleanPreferencesKey("show_module_eisenhower")
+        val KEY_SHOW_MODULE_FOCUS_TIMER = booleanPreferencesKey("show_module_focus_timer")
+        val KEY_SHOW_MODULE_CALCULATOR = booleanPreferencesKey("show_module_calculator")
+        val KEY_SHOW_MODULE_RECHARGES = booleanPreferencesKey("show_module_recharges")
+        val KEY_SHOW_MODULE_SLEEP = booleanPreferencesKey("show_module_sleep")
+
         // Release 3 Phase 9: Model Context Protocol (MCP) Bridge (#3)
         val KEY_MCP_ENABLED = booleanPreferencesKey("mcp_bridge_enabled")
         val KEY_MCP_AUTH_TOKEN = stringPreferencesKey("mcp_auth_token")
@@ -969,6 +977,27 @@ class UserPreferences(private val context: Context) {
     suspend fun setPrivacyShieldEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[KEY_PRIVACY_SHIELD_ENABLED] = enabled
+        }
+    }
+
+    // v4.0.2 Module Visibility Flows (Default true / visible)
+    val showModuleShoppingFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHOW_MODULE_SHOPPING] ?: true }
+    val showModuleEisenhowerFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHOW_MODULE_EISENHOWER] ?: true }
+    val showModuleFocusTimerFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHOW_MODULE_FOCUS_TIMER] ?: true }
+    val showModuleCalculatorFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHOW_MODULE_CALCULATOR] ?: true }
+    val showModuleRechargesFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHOW_MODULE_RECHARGES] ?: true }
+    val showModuleSleepFlow: Flow<Boolean> = context.dataStore.data.map { it[KEY_SHOW_MODULE_SLEEP] ?: true }
+
+    suspend fun setModuleVisibility(moduleKey: String, visible: Boolean) {
+        context.dataStore.edit { prefs ->
+            when (moduleKey) {
+                "shopping" -> prefs[KEY_SHOW_MODULE_SHOPPING] = visible
+                "eisenhower" -> prefs[KEY_SHOW_MODULE_EISENHOWER] = visible
+                "focus_timer" -> prefs[KEY_SHOW_MODULE_FOCUS_TIMER] = visible
+                "calculator" -> prefs[KEY_SHOW_MODULE_CALCULATOR] = visible
+                "recharges" -> prefs[KEY_SHOW_MODULE_RECHARGES] = visible
+                "sleep" -> prefs[KEY_SHOW_MODULE_SLEEP] = visible
+            }
         }
     }
 

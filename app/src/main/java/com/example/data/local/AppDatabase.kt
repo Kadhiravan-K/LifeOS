@@ -77,9 +77,17 @@ import com.example.data.local.entities.WaterLogEntity
         com.example.data.local.entities.ShiftEntity::class,
         com.example.data.local.entities.ShiftRotationEntity::class,
         com.example.data.local.entities.ShiftAssignmentEntity::class,
-        com.example.data.local.entities.GiveGetTransactionEntity::class
+        com.example.data.local.entities.GiveGetTransactionEntity::class,
+        com.example.data.local.entities.SavedTaskFilterEntity::class,
+        com.example.data.local.entities.ShoppingListEntity::class,
+        com.example.data.local.entities.ShoppingItemEntity::class,
+        com.example.data.local.entities.FocusSessionEntity::class,
+        com.example.data.local.entities.StreakFreezeTransactionEntity::class,
+        com.example.data.local.entities.MobileRechargeEntity::class,
+        com.example.data.local.entities.SleepLogEntity::class,
+        com.example.data.local.entities.CalculatorHistoryEntity::class
     ],
-    version = 26,
+    version = 27,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -107,6 +115,13 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun mcpDao(): com.example.data.local.dao.McpDao
     abstract fun shiftDao(): com.example.data.local.dao.ShiftDao
     abstract fun giveGetDao(): com.example.data.local.dao.GiveGetDao
+    abstract fun savedTaskFilterDao(): com.example.data.local.dao.SavedTaskFilterDao
+    abstract fun shoppingDao(): com.example.data.local.dao.ShoppingDao
+    abstract fun focusDao(): com.example.data.local.dao.FocusDao
+    abstract fun streakFreezeDao(): com.example.data.local.dao.StreakFreezeDao
+    abstract fun mobileRechargeDao(): com.example.data.local.dao.MobileRechargeDao
+    abstract fun sleepLogDao(): com.example.data.local.dao.SleepLogDao
+    abstract fun calculatorHistoryDao(): com.example.data.local.dao.CalculatorHistoryDao
 
     companion object {
         @Volatile
@@ -161,7 +176,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_22_23,
                         MIGRATION_23_24,
                         MIGRATION_24_25,
-                        MIGRATION_25_26
+                        MIGRATION_25_26,
+                        MIGRATION_26_27
                     )
                     .build()
                 INSTANCE = instance

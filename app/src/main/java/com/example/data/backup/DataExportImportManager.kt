@@ -43,6 +43,14 @@ import com.example.data.local.entities.RewardRedemptionEntity
 import com.example.data.local.entities.ShiftAssignmentEntity
 import com.example.data.local.entities.ShiftEntity
 import com.example.data.local.entities.ShiftRotationEntity
+import com.example.data.local.entities.SavedTaskFilterEntity
+import com.example.data.local.entities.ShoppingItemEntity
+import com.example.data.local.entities.ShoppingListEntity
+import com.example.data.local.entities.FocusSessionEntity
+import com.example.data.local.entities.StreakFreezeTransactionEntity
+import com.example.data.local.entities.MobileRechargeEntity
+import com.example.data.local.entities.SleepLogEntity
+import com.example.data.local.entities.CalculatorHistoryEntity
 import com.example.data.local.entities.SubscriptionEntity
 import com.example.data.local.entities.SubscriptionPaymentEntity
 import com.example.data.local.entities.TaskEntity
@@ -80,7 +88,7 @@ object DataExportImportManager {
 
     const val BACKUP_FORMAT_VERSION = 2
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
-    const val DATABASE_VERSION = 26
+    const val DATABASE_VERSION = 27
     const val MAX_BACKUP_SIZE_BYTES = 50_000_000
 
     /**
@@ -143,7 +151,16 @@ object DataExportImportManager {
         "scheduled_report_configs",
         "shift_assignments",
         "shift_rotations",
-        "shifts"
+        "shifts",
+        // v4.0.2 (Room v27) entities
+        "calculator_history",
+        "focus_sessions",
+        "mobile_recharges",
+        "saved_task_filters",
+        "shopping_items",
+        "shopping_lists",
+        "sleep_logs",
+        "streak_freeze_transactions"
     )).sorted()
 
     data class BackupSummary(
@@ -1111,160 +1128,13 @@ object DataExportImportManager {
         }
         root.put("generated_productivity_reports", generatedReportsArr)
 
-        // 39. MCP Servers
-        val mcpServers = database.mcpDao().getAllServers()
-        entityCounts["mcp_servers"] = mcpServers.size
-        val mcpServersArr = JSONArray()
-        mcpServers.forEach { s ->
-            mcpServersArr.put(JSONObject().apply {
-                put("id", s.id)
-                put("profileId", s.profileId)
-                put("name", s.name)
-                put("endpoint", s.endpoint)
-                put("transport", s.transport)
-                put("authToken", s.authToken ?: JSONObject.NULL)
-                put("createdAt", s.createdAt)
-            })
-        }
-        root.put("mcp_servers", mcpServersArr)
+        // 39-45. Extended entities (MCP, Profile Security, Shifts, Give & Get) extracted for JVM method size safety
+        exportExtendedEntities(database, root, entityCounts)
 
-        // 40. MCP Security Audit Logs
-        val auditLogs = database.mcpDao().getAllAuditLogs()
-        entityCounts["mcp_audit_logs"] = auditLogs.size
-        val auditLogsArr = JSONArray()
-        auditLogs.forEach { al ->
-            auditLogsArr.put(JSONObject().apply {
-                put("id", al.id)
-                put("profileId", al.profileId)
-                put("timestamp", al.timestamp)
-                put("direction", al.direction)
-                put("eventType", al.eventType)
-                put("toolOrResource", al.toolOrResource)
-                put("details", al.details)
-                put("status", al.status)
-            })
-        }
-        root.put("mcp_audit_logs", auditLogsArr)
+        // 46-53. LifeOS v4.0.2 (Room v27) Tables — extracted to avoid JVM 64KB invokeSuspend limit
+        exportV402Entities(database, root, entityCounts)
 
-        // 41. Profile Security Configurations (hashed credentials & lock timeouts, never plaintext)
-        val securityConfigs = database.profileSecurityDao().getAllSecurityConfigs()
-        entityCounts["profile_security"] = securityConfigs.size
-        val securityArr = JSONArray()
-        securityConfigs.forEach { sec ->
-            securityArr.put(JSONObject().apply {
-                put("profileId", sec.profileId)
-                put("isLockEnabled", sec.isLockEnabled)
-                put("authMethod", sec.authMethod)
-                put("credentialHash", sec.credentialHash)
-                put("salt", sec.salt)
-                put("biometricEnabled", sec.biometricEnabled)
-                put("autoLockTimeoutSeconds", sec.autoLockTimeoutSeconds)
-                put("failedAttempts", sec.failedAttempts)
-                put("lockoutUntilEpochMs", sec.lockoutUntilEpochMs)
-                put("updatedAt", sec.updatedAt)
-            })
-        }
-        root.put("profile_security", securityArr)
-
-        // 42. Shifts
-        val shifts = database.shiftDao().getAllShiftsList()
-        entityCounts["shifts"] = shifts.size
-        val shiftsArr = JSONArray()
-        shifts.forEach { sh ->
-            shiftsArr.put(JSONObject().apply {
-                put("id", sh.id)
-                put("profileId", sh.profileId)
-                put("name", sh.name)
-                put("colorHex", sh.colorHex)
-                put("startTime", sh.startTime)
-                put("endTime", sh.endTime)
-                put("wakeUpTime", sh.wakeUpTime)
-                put("sleepTime", sh.sleepTime)
-                put("isOvernight", sh.isOvernight)
-                put("shiftHabitIdsJson", sh.shiftHabitIdsJson)
-                put("shiftTaskTitlesJson", sh.shiftTaskTitlesJson)
-                put("notes", sh.notes)
-                put("createdAt", sh.createdAt)
-                put("updatedAt", sh.updatedAt)
-            })
-        }
-        root.put("shifts", shiftsArr)
-
-        // 43. Shift Rotations
-        val shiftRotations = database.shiftDao().getAllRotationsList()
-        entityCounts["shift_rotations"] = shiftRotations.size
-        val rotationsArr = JSONArray()
-        shiftRotations.forEach { rot ->
-            rotationsArr.put(JSONObject().apply {
-                put("id", rot.id)
-                put("profileId", rot.profileId)
-                put("name", rot.name)
-                put("rotationType", rot.rotationType)
-                put("startDateIso", rot.startDateIso)
-                put("cycleLengthDays", rot.cycleLengthDays)
-                put("patternJson", rot.patternJson)
-                put("isActive", rot.isActive)
-                put("createdAt", rot.createdAt)
-                put("updatedAt", rot.updatedAt)
-            })
-        }
-        root.put("shift_rotations", rotationsArr)
-
-        // 44. Shift Assignments
-        val shiftAssignments = database.shiftDao().getAllAssignmentsList()
-        entityCounts["shift_assignments"] = shiftAssignments.size
-        val assignmentsArr = JSONArray()
-        shiftAssignments.forEach { sa ->
-            assignmentsArr.put(JSONObject().apply {
-                put("id", sa.id)
-                put("profileId", sa.profileId)
-                put("shiftId", sa.shiftId ?: JSONObject.NULL)
-                put("dateIso", sa.dateIso)
-                put("actualStartTime", sa.actualStartTime ?: JSONObject.NULL)
-                put("actualEndTime", sa.actualEndTime ?: JSONObject.NULL)
-                put("actualWakeUpTime", sa.actualWakeUpTime ?: JSONObject.NULL)
-                put("actualSleepTime", sa.actualSleepTime ?: JSONObject.NULL)
-                put("isException", sa.isException)
-                put("exceptionType", sa.exceptionType)
-                put("exceptionNotes", sa.exceptionNotes)
-                put("overtimeHours", sa.overtimeHours)
-                put("isCompleted", sa.isCompleted)
-                put("notes", sa.notes)
-                put("createdAt", sa.createdAt)
-                put("updatedAt", sa.updatedAt)
-            })
-        }
-        root.put("shift_assignments", assignmentsArr)
-
-        // 45. Give & Get Transactions
-        val giveGetTx = database.giveGetDao().getAllTransactionsList()
-        entityCounts["give_get_transactions"] = giveGetTx.size
-        val giveGetArr = JSONArray()
-        giveGetTx.forEach { tx ->
-            giveGetArr.put(JSONObject().apply {
-                put("id", tx.id)
-                put("profileId", tx.profileId)
-                put("type", tx.type)
-                put("personName", tx.personName)
-                put("personContactId", tx.personContactId ?: JSONObject.NULL)
-                put("personPhoneNumber", tx.personPhoneNumber ?: JSONObject.NULL)
-                put("amount", tx.amount)
-                put("returnedAmount", tx.returnedAmount)
-                put("itemDescription", tx.itemDescription)
-                put("dateIso", tx.dateIso)
-                put("expectedReturnDateIso", tx.expectedReturnDateIso ?: JSONObject.NULL)
-                put("actualReturnDateIso", tx.actualReturnDateIso ?: JSONObject.NULL)
-                put("status", tx.status)
-                put("notes", tx.notes)
-                put("hasReminder", tx.hasReminder)
-                put("reminderDaysBefore", tx.reminderDaysBefore)
-                put("createdAt", tx.createdAt)
-                put("updatedAt", tx.updatedAt)
-            })
-        }
-        root.put("give_get_transactions", giveGetArr)
-
-        // Compute deterministic SHA-256 over all present entity datasets (sorted 51-key canonical set)
+        // Compute deterministic SHA-256 over all present entity datasets (sorted 59-key canonical set)
         val checksumSha256 = computePayloadChecksum(root)
         val totalRecords = entityCounts.values.sum()
 
@@ -1430,6 +1300,14 @@ object DataExportImportManager {
                 // -----------------------------------------------------------------
                 // PHASE 1: DELETE ALL (Reverse-Dependency Order)
                 // -----------------------------------------------------------------
+                database.calculatorHistoryDao().clearAllHistory()
+                database.sleepLogDao().clearAllSleepLogs()
+                database.mobileRechargeDao().clearAllRecharges()
+                database.streakFreezeDao().clearAllTransactions()
+                database.focusDao().clearAllSessions()
+                database.shoppingDao().clearAllItems()
+                database.shoppingDao().clearAllLists()
+                database.savedTaskFilterDao().clearAllFilters()
                 database.mcpDao().clearAllAuditLogs()
                 database.mcpDao().clearAllServers()
                 database.glossaryDao().clearAllAssociations()
@@ -2673,6 +2551,9 @@ object DataExportImportManager {
                     }
                     database.mcpDao().insertAuditLogs(list)
                 }
+
+                // 46-53. LifeOS v4.0.2 (Room v27) Tables — extracted to avoid JVM 64KB invokeSuspend limit
+                restoreV402Entities(database, root)
             }
 
             return@withContext RestoreResult.Success(summary.totalRecords, summary)
@@ -2701,5 +2582,410 @@ object DataExportImportManager {
     suspend fun validateFromStream(inputStream: InputStream): ValidationResult = withContext(Dispatchers.IO) {
         val jsonStr = inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         validateBackup(jsonStr)
+    }
+
+    private suspend fun exportExtendedEntities(
+        database: AppDatabase,
+        root: JSONObject,
+        entityCounts: MutableMap<String, Int>
+    ) {
+        val mcpServers = database.mcpDao().getAllServers()
+        entityCounts["mcp_servers"] = mcpServers.size
+        val mcpServersArr = JSONArray()
+        mcpServers.forEach { s ->
+            mcpServersArr.put(JSONObject().apply {
+                put("id", s.id); put("profileId", s.profileId); put("name", s.name)
+                put("endpoint", s.endpoint); put("transport", s.transport)
+                put("authToken", s.authToken ?: JSONObject.NULL); put("createdAt", s.createdAt)
+            })
+        }
+        root.put("mcp_servers", mcpServersArr)
+
+        val auditLogs = database.mcpDao().getAllAuditLogs()
+        entityCounts["mcp_audit_logs"] = auditLogs.size
+        val auditLogsArr = JSONArray()
+        auditLogs.forEach { al ->
+            auditLogsArr.put(JSONObject().apply {
+                put("id", al.id); put("profileId", al.profileId); put("timestamp", al.timestamp)
+                put("direction", al.direction); put("eventType", al.eventType)
+                put("toolOrResource", al.toolOrResource); put("details", al.details); put("status", al.status)
+            })
+        }
+        root.put("mcp_audit_logs", auditLogsArr)
+
+        val securityConfigs = database.profileSecurityDao().getAllSecurityConfigs()
+        entityCounts["profile_security"] = securityConfigs.size
+        val securityArr = JSONArray()
+        securityConfigs.forEach { sec ->
+            securityArr.put(JSONObject().apply {
+                put("profileId", sec.profileId); put("isLockEnabled", sec.isLockEnabled)
+                put("authMethod", sec.authMethod); put("credentialHash", sec.credentialHash)
+                put("salt", sec.salt); put("biometricEnabled", sec.biometricEnabled)
+                put("autoLockTimeoutSeconds", sec.autoLockTimeoutSeconds)
+                put("failedAttempts", sec.failedAttempts)
+                put("lockoutUntilEpochMs", sec.lockoutUntilEpochMs); put("updatedAt", sec.updatedAt)
+            })
+        }
+        root.put("profile_security", securityArr)
+
+        val shifts = database.shiftDao().getAllShiftsList()
+        entityCounts["shifts"] = shifts.size
+        val shiftsArr = JSONArray()
+        shifts.forEach { sh ->
+            shiftsArr.put(JSONObject().apply {
+                put("id", sh.id); put("profileId", sh.profileId); put("name", sh.name)
+                put("colorHex", sh.colorHex); put("startTime", sh.startTime); put("endTime", sh.endTime)
+                put("wakeUpTime", sh.wakeUpTime); put("sleepTime", sh.sleepTime); put("isOvernight", sh.isOvernight)
+                put("shiftHabitIdsJson", sh.shiftHabitIdsJson); put("shiftTaskTitlesJson", sh.shiftTaskTitlesJson)
+                put("notes", sh.notes); put("createdAt", sh.createdAt); put("updatedAt", sh.updatedAt)
+            })
+        }
+        root.put("shifts", shiftsArr)
+
+        val shiftRotations = database.shiftDao().getAllRotationsList()
+        entityCounts["shift_rotations"] = shiftRotations.size
+        val rotationsArr = JSONArray()
+        shiftRotations.forEach { rot ->
+            rotationsArr.put(JSONObject().apply {
+                put("id", rot.id); put("profileId", rot.profileId); put("name", rot.name)
+                put("rotationType", rot.rotationType); put("startDateIso", rot.startDateIso)
+                put("cycleLengthDays", rot.cycleLengthDays); put("patternJson", rot.patternJson)
+                put("isActive", rot.isActive); put("createdAt", rot.createdAt); put("updatedAt", rot.updatedAt)
+            })
+        }
+        root.put("shift_rotations", rotationsArr)
+
+        val shiftAssignments = database.shiftDao().getAllAssignmentsList()
+        entityCounts["shift_assignments"] = shiftAssignments.size
+        val assignmentsArr = JSONArray()
+        shiftAssignments.forEach { sa ->
+            assignmentsArr.put(JSONObject().apply {
+                put("id", sa.id); put("profileId", sa.profileId)
+                put("shiftId", sa.shiftId ?: JSONObject.NULL); put("dateIso", sa.dateIso)
+                put("actualStartTime", sa.actualStartTime ?: JSONObject.NULL)
+                put("actualEndTime", sa.actualEndTime ?: JSONObject.NULL)
+                put("actualWakeUpTime", sa.actualWakeUpTime ?: JSONObject.NULL)
+                put("actualSleepTime", sa.actualSleepTime ?: JSONObject.NULL)
+                put("isException", sa.isException); put("exceptionType", sa.exceptionType)
+                put("exceptionNotes", sa.exceptionNotes); put("overtimeHours", sa.overtimeHours)
+                put("isCompleted", sa.isCompleted); put("notes", sa.notes)
+                put("createdAt", sa.createdAt); put("updatedAt", sa.updatedAt)
+            })
+        }
+        root.put("shift_assignments", assignmentsArr)
+
+        val giveGetTx = database.giveGetDao().getAllTransactionsList()
+        entityCounts["give_get_transactions"] = giveGetTx.size
+        val giveGetArr = JSONArray()
+        giveGetTx.forEach { tx ->
+            giveGetArr.put(JSONObject().apply {
+                put("id", tx.id); put("profileId", tx.profileId); put("type", tx.type)
+                put("personName", tx.personName)
+                put("personContactId", tx.personContactId ?: JSONObject.NULL)
+                put("personPhoneNumber", tx.personPhoneNumber ?: JSONObject.NULL)
+                put("amount", tx.amount); put("returnedAmount", tx.returnedAmount)
+                put("itemDescription", tx.itemDescription); put("dateIso", tx.dateIso)
+                put("expectedReturnDateIso", tx.expectedReturnDateIso ?: JSONObject.NULL)
+                put("actualReturnDateIso", tx.actualReturnDateIso ?: JSONObject.NULL)
+                put("status", tx.status); put("notes", tx.notes)
+                put("hasReminder", tx.hasReminder); put("reminderDaysBefore", tx.reminderDaysBefore)
+                put("createdAt", tx.createdAt); put("updatedAt", tx.updatedAt)
+            })
+        }
+        root.put("give_get_transactions", giveGetArr)
+    }
+
+    private suspend fun exportV402Entities(
+        database: AppDatabase,
+        root: JSONObject,
+        entityCounts: MutableMap<String, Int>
+    ) {
+        val savedFilters = database.savedTaskFilterDao().getAllFiltersList()
+        entityCounts["saved_task_filters"] = savedFilters.size
+        root.put("saved_task_filters", JSONArray().apply {
+            savedFilters.forEach { f ->
+                put(JSONObject().apply {
+                    put("id", f.id); put("profileId", f.profileId); put("name", f.name)
+                    put("logicOperator", f.logicOperator); put("conditionsJson", f.conditionsJson)
+                    put("sortMode", f.sortMode); put("groupMode", f.groupMode)
+                    put("isPinned", f.isPinned); put("createdAt", f.createdAt)
+                })
+            }
+        })
+
+        val shoppingLists = database.shoppingDao().getAllListsList()
+        entityCounts["shopping_lists"] = shoppingLists.size
+        root.put("shopping_lists", JSONArray().apply {
+            shoppingLists.forEach { l ->
+                put(JSONObject().apply {
+                    put("id", l.id); put("profileId", l.profileId); put("name", l.name)
+                    put("description", l.description); put("budgetLimit", l.budgetLimit ?: JSONObject.NULL)
+                    put("currency", l.currency); put("isArchived", l.isArchived)
+                    put("orderIndex", l.orderIndex); put("createdAt", l.createdAt); put("updatedAt", l.updatedAt)
+                })
+            }
+        })
+
+        val shoppingItems = database.shoppingDao().getAllItemsList()
+        entityCounts["shopping_items"] = shoppingItems.size
+        root.put("shopping_items", JSONArray().apply {
+            shoppingItems.forEach { item ->
+                put(JSONObject().apply {
+                    put("id", item.id); put("profileId", item.profileId); put("listId", item.listId)
+                    put("name", item.name); put("description", item.description)
+                    put("category", item.category); put("customCategory", item.customCategory)
+                    put("priority", item.priority); put("quantity", item.quantity)
+                    put("purchasedQuantity", item.purchasedQuantity); put("unit", item.unit)
+                    put("customUnit", item.customUnit); put("estimatedUnitPrice", item.estimatedUnitPrice)
+                    put("actualUnitPrice", item.actualUnitPrice ?: JSONObject.NULL)
+                    put("isPurchased", item.isPurchased); put("purchasedAt", item.purchasedAt ?: JSONObject.NULL)
+                    put("store", item.store); put("notes", item.notes)
+                    put("targetDateIso", item.targetDateIso ?: JSONObject.NULL)
+                    put("orderIndex", item.orderIndex); put("createdAt", item.createdAt); put("updatedAt", item.updatedAt)
+                })
+            }
+        })
+
+        val focusSessions = database.focusDao().getAllSessionsList()
+        entityCounts["focus_sessions"] = focusSessions.size
+        root.put("focus_sessions", JSONArray().apply {
+            focusSessions.forEach { s ->
+                put(JSONObject().apply {
+                    put("id", s.id); put("profileId", s.profileId); put("mode", s.mode)
+                    put("linkedTaskId", s.linkedTaskId ?: JSONObject.NULL)
+                    put("linkedHabitId", s.linkedHabitId ?: JSONObject.NULL)
+                    put("label", s.label); put("plannedDurationSeconds", s.plannedDurationSeconds)
+                    put("actualFocusedSeconds", s.actualFocusedSeconds); put("strictMode", s.strictMode)
+                    put("status", s.status); put("startedAtEpochMs", s.startedAtEpochMs)
+                    put("endedAtEpochMs", s.endedAtEpochMs); put("dateIso", s.dateIso)
+                })
+            }
+        })
+
+        val freezeTx = database.streakFreezeDao().getAllTransactionsList()
+        entityCounts["streak_freeze_transactions"] = freezeTx.size
+        root.put("streak_freeze_transactions", JSONArray().apply {
+            freezeTx.forEach { tx ->
+                put(JSONObject().apply {
+                    put("id", tx.id); put("profileId", tx.profileId); put("eventKey", tx.eventKey)
+                    put("delta", tx.delta); put("reason", tx.reason)
+                    put("dateIso", tx.dateIso); put("timestamp", tx.timestamp)
+                })
+            }
+        })
+
+        val recharges = database.mobileRechargeDao().getAllRechargesList()
+        entityCounts["mobile_recharges"] = recharges.size
+        root.put("mobile_recharges", JSONArray().apply {
+            recharges.forEach { r ->
+                put(JSONObject().apply {
+                    put("id", r.id); put("profileId", r.profileId); put("operatorName", r.operatorName)
+                    put("simLabel", r.simLabel); put("phoneNumber", r.phoneNumber ?: JSONObject.NULL)
+                    put("amount", r.amount); put("currency", r.currency)
+                    put("rechargeDateIso", r.rechargeDateIso); put("validityDays", r.validityDays)
+                    put("expiryDateIso", r.expiryDateIso); put("dataQuota", r.dataQuota)
+                    put("voiceDetails", r.voiceDetails); put("smsDetails", r.smsDetails)
+                    put("reminderDaysBefore", r.reminderDaysBefore); put("isActive", r.isActive)
+                    put("notes", r.notes); put("createdAt", r.createdAt); put("updatedAt", r.updatedAt)
+                })
+            }
+        })
+
+        val sleepLogs = database.sleepLogDao().getAllSleepLogsList()
+        entityCounts["sleep_logs"] = sleepLogs.size
+        root.put("sleep_logs", JSONArray().apply {
+            sleepLogs.forEach { sl ->
+                put(JSONObject().apply {
+                    put("id", sl.id); put("profileId", sl.profileId); put("dateIso", sl.dateIso)
+                    put("bedTimeIso", sl.bedTimeIso); put("wakeTimeIso", sl.wakeTimeIso)
+                    put("durationMinutes", sl.durationMinutes); put("qualityRating", sl.qualityRating)
+                    put("notes", sl.notes); put("tagsJson", sl.tagsJson); put("source", sl.source)
+                    put("isEstimateConfirmed", sl.isEstimateConfirmed)
+                    put("createdAt", sl.createdAt); put("updatedAt", sl.updatedAt)
+                })
+            }
+        })
+
+        val calcHist = database.calculatorHistoryDao().getAllHistoryList()
+        entityCounts["calculator_history"] = calcHist.size
+        root.put("calculator_history", JSONArray().apply {
+            calcHist.forEach { c ->
+                put(JSONObject().apply {
+                    put("id", c.id); put("profileId", c.profileId); put("mode", c.mode)
+                    put("expression", c.expression); put("result", c.result); put("timestamp", c.timestamp)
+                })
+            }
+        })
+    }
+
+    private suspend fun restoreV402Entities(database: AppDatabase, root: JSONObject) {
+        root.optJSONArray("saved_task_filters")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(SavedTaskFilterEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        name = o.getString("name"), logicOperator = o.optString("logicOperator", "AND"),
+                        conditionsJson = o.optString("conditionsJson", "[]"),
+                        sortMode = o.optString("sortMode", "DUE_DATE"),
+                        groupMode = o.optString("groupMode", "NONE"),
+                        isPinned = o.optBoolean("isPinned", false),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.savedTaskFilterDao().insertFilters(list)
+        }
+
+        root.optJSONArray("shopping_lists")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(ShoppingListEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        name = o.getString("name"), description = o.optString("description", ""),
+                        budgetLimit = if (o.isNull("budgetLimit")) null else o.optDouble("budgetLimit"),
+                        currency = o.optString("currency", "₹"),
+                        isArchived = o.optBoolean("isArchived", false),
+                        orderIndex = o.optInt("orderIndex", 0),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.shoppingDao().insertLists(list)
+        }
+
+        root.optJSONArray("shopping_items")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(ShoppingItemEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        listId = o.getLong("listId"), name = o.getString("name"),
+                        description = o.optString("description", ""),
+                        category = o.optString("category", "GROCERIES"),
+                        customCategory = o.optString("customCategory", ""),
+                        priority = o.optString("priority", "MEDIUM"),
+                        quantity = o.optDouble("quantity", 1.0),
+                        purchasedQuantity = o.optDouble("purchasedQuantity", 0.0),
+                        unit = o.optString("unit", "PIECES"),
+                        customUnit = o.optString("customUnit", ""),
+                        estimatedUnitPrice = o.optDouble("estimatedUnitPrice", 0.0),
+                        actualUnitPrice = if (o.isNull("actualUnitPrice")) null else o.optDouble("actualUnitPrice"),
+                        isPurchased = o.optBoolean("isPurchased", false),
+                        purchasedAt = if (o.isNull("purchasedAt")) null else o.optLong("purchasedAt"),
+                        store = o.optString("store", ""), notes = o.optString("notes", ""),
+                        targetDateIso = if (o.isNull("targetDateIso")) null else o.optString("targetDateIso"),
+                        orderIndex = o.optInt("orderIndex", 0),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.shoppingDao().insertItems(list)
+        }
+
+        root.optJSONArray("focus_sessions")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(FocusSessionEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        mode = o.optString("mode", "POMODORO"),
+                        linkedTaskId = if (o.isNull("linkedTaskId")) null else o.optLong("linkedTaskId"),
+                        linkedHabitId = if (o.isNull("linkedHabitId")) null else o.optLong("linkedHabitId"),
+                        label = o.optString("label", ""),
+                        plannedDurationSeconds = o.optInt("plannedDurationSeconds", 1500),
+                        actualFocusedSeconds = o.optInt("actualFocusedSeconds", 0),
+                        strictMode = o.optBoolean("strictMode", false),
+                        status = o.optString("status", "COMPLETED"),
+                        startedAtEpochMs = o.optLong("startedAtEpochMs", System.currentTimeMillis()),
+                        endedAtEpochMs = o.optLong("endedAtEpochMs", System.currentTimeMillis()),
+                        dateIso = o.optString("dateIso", "")
+                    ))
+                }
+            }
+            database.focusDao().insertSessions(list)
+        }
+
+        root.optJSONArray("streak_freeze_transactions")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(StreakFreezeTransactionEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        eventKey = o.getString("eventKey"), delta = o.optInt("delta", 0),
+                        reason = o.optString("reason", ""), dateIso = o.optString("dateIso", ""),
+                        timestamp = o.optLong("timestamp", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.streakFreezeDao().insertTransactions(list)
+        }
+
+        root.optJSONArray("mobile_recharges")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(MobileRechargeEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        operatorName = o.getString("operatorName"),
+                        simLabel = o.optString("simLabel", "SIM 1"),
+                        phoneNumber = if (o.isNull("phoneNumber")) null else o.optString("phoneNumber"),
+                        amount = o.optDouble("amount", 0.0), currency = o.optString("currency", "₹"),
+                        rechargeDateIso = o.optString("rechargeDateIso", ""),
+                        validityDays = o.optInt("validityDays", 28),
+                        expiryDateIso = o.optString("expiryDateIso", ""),
+                        dataQuota = o.optString("dataQuota", ""),
+                        voiceDetails = o.optString("voiceDetails", "Unlimited"),
+                        smsDetails = o.optString("smsDetails", "100/day"),
+                        reminderDaysBefore = o.optInt("reminderDaysBefore", 3),
+                        isActive = o.optBoolean("isActive", true),
+                        notes = o.optString("notes", ""),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.mobileRechargeDao().insertRecharges(list)
+        }
+
+        root.optJSONArray("sleep_logs")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(SleepLogEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        dateIso = o.optString("dateIso", ""), bedTimeIso = o.optString("bedTimeIso", ""),
+                        wakeTimeIso = o.optString("wakeTimeIso", ""),
+                        durationMinutes = o.optInt("durationMinutes", 0),
+                        qualityRating = o.optInt("qualityRating", 3),
+                        notes = o.optString("notes", ""), tagsJson = o.optString("tagsJson", "[]"),
+                        source = o.optString("source", "MANUAL"),
+                        isEstimateConfirmed = o.optBoolean("isEstimateConfirmed", true),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.sleepLogDao().insertSleepLogs(list)
+        }
+
+        root.optJSONArray("calculator_history")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(CalculatorHistoryEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        mode = o.optString("mode", "STANDARD"),
+                        expression = o.optString("expression", ""),
+                        result = o.optString("result", ""),
+                        timestamp = o.optLong("timestamp", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.calculatorHistoryDao().insertHistoryList(list)
+        }
     }
 }

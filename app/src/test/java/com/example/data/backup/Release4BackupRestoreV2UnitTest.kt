@@ -111,8 +111,8 @@ class Release4BackupRestoreV2UnitTest {
         val root = JSONObject(exportedJson)
         assertEquals(2, root.getInt("version"))
         assertEquals(2, root.getInt("formatVersion"))
-        assertEquals("4.0.1", root.getString("appVersion"))
-        assertEquals(26, root.getInt("databaseVersion"))
+        assertEquals("4.0.2", root.getString("appVersion"))
+        assertEquals(27, root.getInt("databaseVersion"))
         assertTrue("Export must contain metadata block", root.has("metadata"))
 
         val metadata = root.getJSONObject("metadata")
@@ -127,8 +127,8 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(true, summary.isChecksumValid)
         assertEquals(false, summary.isLegacy)
 
-        // Verify all 40 legacy + 11 v20-v26 entities (51 total) counted in summary
-        assertEquals(51, DataExportImportManager.ALL_ENTITY_KEYS.size)
+        // Verify all 40 legacy + 11 v20-v26 + 8 v27 entities (59 total) counted in summary
+        assertEquals(59, DataExportImportManager.ALL_ENTITY_KEYS.size)
         DataExportImportManager.ALL_ENTITY_KEYS.forEach { key ->
             assertTrue("Entity count for '$key' must exist in summary", summary.entityCounts.containsKey(key))
             assertTrue("Entity count for '$key' must be > 0", summary.entityCounts[key]!! > 0)
@@ -742,6 +742,32 @@ class Release4BackupRestoreV2UnitTest {
                 status = "PARTIALLY_RETURNED"
             )
         )
+
+        // LifeOS v4.0.2 (Room v27) entities (52-59)
+        sourceDb.savedTaskFilterDao().insertFilter(
+            com.example.data.local.entities.SavedTaskFilterEntity(id = 4001L, profileId = 1L, name = "Focus Work", isPinned = true)
+        )
+        sourceDb.shoppingDao().insertList(
+            com.example.data.local.entities.ShoppingListEntity(id = 4002L, profileId = 1L, name = "Weekly Groceries", budgetLimit = 500.0)
+        )
+        sourceDb.shoppingDao().insertItem(
+            com.example.data.local.entities.ShoppingItemEntity(id = 4003L, profileId = 1L, listId = 4002L, name = "Apples", quantity = 2.0, estimatedUnitPrice = 80.0)
+        )
+        sourceDb.focusDao().insertSession(
+            com.example.data.local.entities.FocusSessionEntity(id = 4004L, profileId = 1L, mode = "POMODORO", actualFocusedSeconds = 1500, startedAtEpochMs = 1L, endedAtEpochMs = 1500001L, dateIso = "2026-12-20")
+        )
+        sourceDb.streakFreezeDao().insertTransaction(
+            com.example.data.local.entities.StreakFreezeTransactionEntity(id = 4005L, profileId = 1L, eventKey = "SF_1", delta = 1, reason = "Reward", dateIso = "2026-12-20")
+        )
+        sourceDb.mobileRechargeDao().insertRecharge(
+            com.example.data.local.entities.MobileRechargeEntity(id = 4006L, profileId = 1L, operatorName = "Jio", rechargeDateIso = "2026-12-20", validityDays = 28, expiryDateIso = "2027-01-17")
+        )
+        sourceDb.sleepLogDao().insertSleepLog(
+            com.example.data.local.entities.SleepLogEntity(id = 4007L, profileId = 1L, dateIso = "2026-12-20", bedTimeIso = "23:00", wakeTimeIso = "07:00", durationMinutes = 480)
+        )
+        sourceDb.calculatorHistoryDao().insertHistory(
+            com.example.data.local.entities.CalculatorHistoryEntity(id = 4008L, profileId = 1L, mode = "SCIENTIFIC", expression = "2+2", result = "4")
+        )
     }
 
     private suspend fun verifyCoreEntities(targetDb: AppDatabase) {
@@ -990,6 +1016,16 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(1, targetDb.lifeRoadmapDao().getMilestonesForProfileList(1L).size)
         assertEquals(1, targetDb.lifeRoadmapDao().getDreamsForProfileList(1L).size)
         assertEquals(1, targetDb.scheduledReportDao().getAllConfigsList().size)
+
+        // Verify v27 (v4.0.2) entities
+        assertEquals(1, targetDb.savedTaskFilterDao().getAllFiltersList().size)
+        assertEquals(1, targetDb.shoppingDao().getAllListsList().size)
+        assertEquals(1, targetDb.shoppingDao().getAllItemsList().size)
+        assertEquals(1, targetDb.focusDao().getAllSessionsList().size)
+        assertEquals(1, targetDb.streakFreezeDao().getAllTransactionsList().size)
+        assertEquals(1, targetDb.mobileRechargeDao().getAllRechargesList().size)
+        assertEquals(1, targetDb.sleepLogDao().getAllSleepLogsList().size)
+        assertEquals(1, targetDb.calculatorHistoryDao().getAllHistoryList().size)
         assertEquals(1, targetDb.scheduledReportDao().getAllReportsList().size)
         assertEquals(1, targetDb.glossaryDao().getLearningCategoriesForProfileList(1L).size)
         assertEquals(1, targetDb.glossaryDao().getAssociationsForProfileList(1L).size)

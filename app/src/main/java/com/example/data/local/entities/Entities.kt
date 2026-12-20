@@ -51,7 +51,11 @@ data class TaskEntity(
     val isPaused: Boolean = false,
     val isQuickReminder: Boolean = false,
     val projectId: Long? = null,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    // v4.0.2 Task Enhancements: true nested subtasks, Eisenhower override, manual ordering
+    val parentTaskId: Long? = null,
+    val eisenhowerQuadrant: String? = null,
+    val manualOrderIndex: Int = 0
 )
 
 @Entity(
@@ -72,7 +76,18 @@ data class HabitEntity(
     val colorHex: Long = 0xFF3B82F6,
     val completedDatesJson: String = "[]", // JSON array of "YYYY-MM-DD"
     val orderIndex: Int = 0,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    // v4.0.2 Habit Enhancements: binary/negative/measurable, targets, frequency, skip/pause
+    val habitType: String = "BINARY", // "BINARY", "NEGATIVE", "MEASURABLE"
+    val unit: String = "",
+    val targetValue: Double = 1.0,
+    val targetOperator: String = "AT_LEAST", // "AT_LEAST", "AT_MOST", "EXACT"
+    val frequencyType: String = "DAILY", // "DAILY", "X_PER_WEEK", "SELECTED_DAYS", "EVERY_X_DAYS"
+    val frequencyCount: Int = 1,
+    val frequencyDays: String = "", // comma-separated "MONDAY,WEDNESDAY,FRIDAY"
+    val dailyValuesJson: String = "{}", // JSON map "YYYY-MM-DD" -> numeric value
+    val skippedDatesJson: String = "[]", // JSON array of skipped "YYYY-MM-DD"
+    val isPaused: Boolean = false
 )
 
 @Entity(tableName = "challenges")

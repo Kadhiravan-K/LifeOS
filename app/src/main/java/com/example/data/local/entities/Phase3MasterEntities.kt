@@ -91,7 +91,13 @@ data class GamificationProfileEntity(
     val currentCoins: Int = 0,
     val currentLevel: Int = 1,
     val hunterRank: String = "E", // E, D, C, B, A, S, SS, SSS
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    // v4.0.2 Gamification & Retention
+    val streakFreezeCount: Int = 0,
+    val bestStreak: Int = 0,
+    val lastStreakDateIso: String? = null,
+    val streakSaverEnabled: Boolean = false,
+    val streakSaverTime: String = "21:30"
 )
 
 @Entity(tableName = "xp_events")

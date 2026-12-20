@@ -1494,3 +1494,207 @@ val MIGRATION_25_26 = object : Migration(25, 26) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_generated_productivity_reports_profileId_frequency_periodKey` ON `generated_productivity_reports` (`profileId`, `frequency`, `periodKey`)")
     }
 }
+
+
+/**
+ * Migration 26 -> 27 (LifeOS v4.0.2):
+ * Adds non-destructive columns to `tasks`, `habits`, and `gamification_profile`, and creates
+ * 8 new profile-isolated tables:
+ * - `saved_task_filters`
+ * - `shopping_lists`, `shopping_items`
+ * - `focus_sessions`
+ * - `streak_freeze_transactions`
+ * - `mobile_recharges`
+ * - `sleep_logs`
+ * - `calculator_history`
+ */
+val MIGRATION_26_27 = object : Migration(26, 27) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Task enhancements
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `parentTaskId` INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `eisenhowerQuadrant` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `manualOrderIndex` INTEGER NOT NULL DEFAULT 0")
+
+        // 2. Habit enhancements
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `habitType` TEXT NOT NULL DEFAULT 'BINARY'")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `unit` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `targetValue` REAL NOT NULL DEFAULT 1.0")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `targetOperator` TEXT NOT NULL DEFAULT 'AT_LEAST'")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `frequencyType` TEXT NOT NULL DEFAULT 'DAILY'")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `frequencyCount` INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `frequencyDays` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `dailyValuesJson` TEXT NOT NULL DEFAULT '{}'")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `skippedDatesJson` TEXT NOT NULL DEFAULT '[]'")
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `isPaused` INTEGER NOT NULL DEFAULT 0")
+
+        // 3. Gamification retention fields
+        db.execSQL("ALTER TABLE `gamification_profile` ADD COLUMN `streakFreezeCount` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `gamification_profile` ADD COLUMN `bestStreak` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `gamification_profile` ADD COLUMN `lastStreakDateIso` TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE `gamification_profile` ADD COLUMN `streakSaverEnabled` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `gamification_profile` ADD COLUMN `streakSaverTime` TEXT NOT NULL DEFAULT '21:30'")
+
+        // 4. Saved / pinned custom task filters
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `saved_task_filters` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `logicOperator` TEXT NOT NULL,
+                `conditionsJson` TEXT NOT NULL,
+                `sortMode` TEXT NOT NULL,
+                `groupMode` TEXT NOT NULL,
+                `isPinned` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_task_filters_profileId` ON `saved_task_filters` (`profileId`)")
+
+        // 5. Shopping lists & items
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `shopping_lists` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `budgetLimit` REAL,
+                `currency` TEXT NOT NULL,
+                `isArchived` INTEGER NOT NULL,
+                `orderIndex` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shopping_lists_profileId` ON `shopping_lists` (`profileId`)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `shopping_items` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `listId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `customCategory` TEXT NOT NULL,
+                `priority` TEXT NOT NULL,
+                `quantity` REAL NOT NULL,
+                `purchasedQuantity` REAL NOT NULL,
+                `unit` TEXT NOT NULL,
+                `customUnit` TEXT NOT NULL,
+                `estimatedUnitPrice` REAL NOT NULL,
+                `actualUnitPrice` REAL,
+                `isPurchased` INTEGER NOT NULL,
+                `purchasedAt` INTEGER,
+                `store` TEXT NOT NULL,
+                `notes` TEXT NOT NULL,
+                `targetDateIso` TEXT,
+                `orderIndex` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shopping_items_profileId` ON `shopping_items` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shopping_items_listId` ON `shopping_items` (`listId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shopping_items_isPurchased` ON `shopping_items` (`isPurchased`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_shopping_items_priority` ON `shopping_items` (`priority`)")
+
+        // 6. Focus timer sessions
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `focus_sessions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `mode` TEXT NOT NULL,
+                `linkedTaskId` INTEGER,
+                `linkedHabitId` INTEGER,
+                `label` TEXT NOT NULL,
+                `plannedDurationSeconds` INTEGER NOT NULL,
+                `actualFocusedSeconds` INTEGER NOT NULL,
+                `strictMode` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `startedAtEpochMs` INTEGER NOT NULL,
+                `endedAtEpochMs` INTEGER NOT NULL,
+                `dateIso` TEXT NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_sessions_profileId` ON `focus_sessions` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_sessions_linkedTaskId` ON `focus_sessions` (`linkedTaskId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_sessions_linkedHabitId` ON `focus_sessions` (`linkedHabitId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_sessions_startedAtEpochMs` ON `focus_sessions` (`startedAtEpochMs`)")
+
+        // 7. Streak freeze transactions
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `streak_freeze_transactions` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `eventKey` TEXT NOT NULL,
+                `delta` INTEGER NOT NULL,
+                `reason` TEXT NOT NULL,
+                `dateIso` TEXT NOT NULL,
+                `timestamp` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_streak_freeze_transactions_profileId` ON `streak_freeze_transactions` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_streak_freeze_transactions_timestamp` ON `streak_freeze_transactions` (`timestamp`)")
+
+        // 8. Mobile recharges
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `mobile_recharges` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `operatorName` TEXT NOT NULL,
+                `simLabel` TEXT NOT NULL,
+                `phoneNumber` TEXT,
+                `amount` REAL NOT NULL,
+                `currency` TEXT NOT NULL,
+                `rechargeDateIso` TEXT NOT NULL,
+                `validityDays` INTEGER NOT NULL,
+                `expiryDateIso` TEXT NOT NULL,
+                `dataQuota` TEXT NOT NULL,
+                `voiceDetails` TEXT NOT NULL,
+                `smsDetails` TEXT NOT NULL,
+                `reminderDaysBefore` INTEGER NOT NULL,
+                `isActive` INTEGER NOT NULL,
+                `notes` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_mobile_recharges_profileId` ON `mobile_recharges` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_mobile_recharges_expiryDateIso` ON `mobile_recharges` (`expiryDateIso`)")
+
+        // 9. Sleep logs
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `sleep_logs` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `dateIso` TEXT NOT NULL,
+                `bedTimeIso` TEXT NOT NULL,
+                `wakeTimeIso` TEXT NOT NULL,
+                `durationMinutes` INTEGER NOT NULL,
+                `qualityRating` INTEGER NOT NULL,
+                `notes` TEXT NOT NULL,
+                `tagsJson` TEXT NOT NULL,
+                `source` TEXT NOT NULL,
+                `isEstimateConfirmed` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sleep_logs_profileId` ON `sleep_logs` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_sleep_logs_dateIso` ON `sleep_logs` (`dateIso`)")
+
+        // 10. Calculator history
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `calculator_history` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `mode` TEXT NOT NULL,
+                `expression` TEXT NOT NULL,
+                `result` TEXT NOT NULL,
+                `timestamp` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_calculator_history_profileId` ON `calculator_history` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_calculator_history_timestamp` ON `calculator_history` (`timestamp`)")
+    }
+}

@@ -316,6 +316,76 @@ fun MainScreen(
                             )
                         }
 
+                        NavigationItem.SHOPPING -> {
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+                            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+                            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+                            val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+                            com.example.ui.screens.shopping.ShoppingScreen(
+                                profileId = activeProfileId,
+                                repository = v402Repo,
+                                onNavigateBack = { navManager.popBack() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        NavigationItem.EISENHOWER -> {
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+                            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+                            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+                            com.example.ui.screens.productivity.EisenhowerMatrixScreen(
+                                viewModel = viewModel,
+                                v402Repository = v402Repo,
+                                database = db,
+                                onNavigateBack = { navManager.popBack() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        NavigationItem.FOCUS_TIMER -> {
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+                            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+                            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+                            val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+                            com.example.ui.screens.productivity.FocusTimerScreen(
+                                profileId = activeProfileId,
+                                repository = v402Repo,
+                                onNavigateBack = { navManager.popBack() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        NavigationItem.CALCULATOR -> {
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+                            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+                            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+                            val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+                            com.example.ui.screens.calculator.CalculatorScreen(
+                                profileId = activeProfileId,
+                                repository = v402Repo,
+                                onNavigateBack = { navManager.popBack() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        NavigationItem.RECHARGE_SLEEP -> {
+                            val ctx = androidx.compose.ui.platform.LocalContext.current
+                            val db = remember(ctx) { com.example.data.local.AppDatabase.getInstance(ctx.applicationContext) }
+                            val prefs = remember(ctx) { com.example.data.preferences.UserPreferences(ctx.applicationContext) }
+                            val v402Repo = remember(db, prefs) { com.example.data.repository.V402Repository(db, prefs) }
+                            val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+                            com.example.ui.screens.trackers.RechargeAndSleepScreen(
+                                profileId = activeProfileId,
+                                repository = v402Repo,
+                                onNavigateBack = { navManager.popBack() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
                         NavigationItem.SETTINGS -> {
                             SettingsScreen(
                                 viewModel = viewModel,

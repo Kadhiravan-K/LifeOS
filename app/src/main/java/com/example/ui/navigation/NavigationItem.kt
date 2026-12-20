@@ -100,6 +100,36 @@ enum class NavigationItem(
         label = "Give & Get",
         selectedIcon = Icons.Filled.CheckCircle,
         unselectedIcon = Icons.Outlined.CheckCircle
+    ),
+    SHOPPING(
+        route = "shopping",
+        label = "Shopping",
+        selectedIcon = Icons.Filled.CheckCircle,
+        unselectedIcon = Icons.Outlined.CheckCircle
+    ),
+    EISENHOWER(
+        route = "eisenhower",
+        label = "Matrix",
+        selectedIcon = Icons.Filled.Dashboard,
+        unselectedIcon = Icons.Outlined.Dashboard
+    ),
+    FOCUS_TIMER(
+        route = "focus_timer",
+        label = "Focus",
+        selectedIcon = Icons.Filled.LocalFireDepartment,
+        unselectedIcon = Icons.Outlined.LocalFireDepartment
+    ),
+    CALCULATOR(
+        route = "calculator",
+        label = "Calculator",
+        selectedIcon = Icons.Filled.Dashboard,
+        unselectedIcon = Icons.Outlined.Dashboard
+    ),
+    RECHARGE_SLEEP(
+        route = "recharge_sleep",
+        label = "Recharge & Sleep",
+        selectedIcon = Icons.Filled.SelfImprovement,
+        unselectedIcon = Icons.Outlined.SelfImprovement
     );
 
     companion object {
@@ -116,7 +146,12 @@ enum class NavigationItem(
             ANALYTICS,
             MEDICATION,
             SHIFTS,
-            GIVE_GET
+            GIVE_GET,
+            SHOPPING,
+            EISENHOWER,
+            FOCUS_TIMER,
+            CALCULATOR,
+            RECHARGE_SLEEP
         )
 
         fun fromSlotKey(key: String?, defaultItem: NavigationItem): NavigationItem {

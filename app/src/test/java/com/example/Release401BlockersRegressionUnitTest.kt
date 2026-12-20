@@ -95,13 +95,13 @@ class Release401BlockersRegressionUnitTest {
 
     @Test
     fun releaseIdentity_and_legalDocuments_matchV401Truthfully() {
-        assertEquals("4.0.1", BuildConfig.VERSION_NAME)
-        assertEquals(40001, BuildConfig.VERSION_CODE)
-        assertEquals("4.0.1", DataExportImportManager.APP_VERSION)
-        assertEquals(26, DataExportImportManager.DATABASE_VERSION)
+        assertEquals("4.0.2", BuildConfig.VERSION_NAME)
+        assertEquals(40002, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.2", DataExportImportManager.APP_VERSION)
+        assertEquals(27, DataExportImportManager.DATABASE_VERSION)
 
         val privacy = LegalDocuments.PRIVACY_POLICY_CONTENT
-        assertTrue(privacy.contains("Room v26"))
+        assertTrue(privacy.contains("Room v27"))
         assertTrue(privacy.contains("USE_FULL_SCREEN_INTENT"))
         assertTrue(privacy.contains("RECEIVE_BOOT_COMPLETED"))
         assertTrue(privacy.contains("SHA-256 verified, stored unencrypted"))
