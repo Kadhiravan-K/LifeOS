@@ -144,6 +144,9 @@ interface FocusDao {
     @Query("DELETE FROM focus_sessions WHERE profileId = :profileId")
     suspend fun deleteSessionsForProfile(profileId: Long)
 
+    @Query("UPDATE focus_sessions SET obsessionId = NULL WHERE obsessionId = :obsessionId")
+    suspend fun clearObsessionReference(obsessionId: Long)
+
     @Query("DELETE FROM focus_sessions")
     suspend fun clearAllSessions()
 }

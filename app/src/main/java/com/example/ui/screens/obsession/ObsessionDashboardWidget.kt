@@ -34,8 +34,9 @@ fun ObsessionDashboardWidget(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val db = remember(context) { AppDatabase.getInstance(context.applicationContext) }
-    val repo = remember(db) { ObsessionRepository(db) }
+    val container = remember(context) { com.example.di.LifeOsContainer.get(context) }
+    val db = container.database
+    val repo = container.obsessionRepository
     val todayIso = remember { DateUtils.todayString() }
 
     val profiles by remember(repo, profileId) {

@@ -161,7 +161,7 @@ fun BackupRestoreDialog(
                 if (selectedTab == 0) {
                     // Export Tab
                     Text(
-                        text = "Generate a verified offline backup covering all 40 LifeOS entities (tasks, habits, trackers, subscriptions, workspaces, glossary, MCP servers, and audit logs) with SHA-256 integrity.",
+                        text = "Generate a verified offline backup covering all 62 LifeOS entities (tasks, habits, obsession mode, focus sessions, shopping, sleep, trackers, subscriptions, workspaces, glossary, and MCP logs) with SHA-256 integrity.",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -407,7 +407,7 @@ fun BackupRestoreDialog(
                             isImporting = false
                             when (result) {
                                 is DataExportImportManager.RestoreResult.Success -> {
-                                    importStatusMessage = "Success! Restored ${result.restoredRecords} records across all 40 entities."
+                                    importStatusMessage = "Success! Restored ${result.restoredRecords} records across all 62 entities."
                                     pendingSummary = null
                                     importInput = ""
                                 }

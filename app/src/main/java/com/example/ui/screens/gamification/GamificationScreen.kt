@@ -90,9 +90,9 @@ fun GamificationScreen(
     val isLifetimeActive by viewModel.isLifetimePremiumActive.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
-    val database = remember(context) { AppDatabase.getInstance(context.applicationContext) }
-    val userPrefs = remember(context) { UserPreferences(context.applicationContext) }
-    val v402Repository = remember(database, userPrefs) { V402Repository(database, userPrefs) }
+    val container = remember(context) { com.example.di.LifeOsContainer.get(context) }
+    val database = container.database
+    val v402Repository = container.v402Repository
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0 = Achievements, 1 = Rewards Shop
     var achievementFilter by remember { mutableStateOf("ALL") } // "ALL", "UNLOCKED", "LOCKED"

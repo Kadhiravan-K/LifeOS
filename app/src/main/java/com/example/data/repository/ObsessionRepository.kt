@@ -133,7 +133,10 @@ class ObsessionRepository(
         )
     }
 
-    suspend fun deleteObsession(obsessionId: Long) = dao.deleteProfileById(obsessionId)
+    suspend fun deleteObsession(obsessionId: Long) = database.withTransaction {
+        database.focusDao().clearObsessionReference(obsessionId)
+        dao.deleteProfileById(obsessionId)
+    }
 
     // --- Commitments (canonical Task / Habit links) ---
     suspend fun linkCommitment(

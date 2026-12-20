@@ -62,8 +62,9 @@ fun ObsessionScreen(
         }
     }
     val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
-    val db = remember(context) { AppDatabase.getInstance(context.applicationContext) }
-    val repo = remember(db) { ObsessionRepository(db) }
+    val container = remember(context) { com.example.di.LifeOsContainer.get(context) }
+    val db = container.database
+    val repo = container.obsessionRepository
 
     val profiles by remember(repo, activeProfileId) {
         repo.getProfilesFlow(activeProfileId)

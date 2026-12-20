@@ -126,9 +126,8 @@ fun TasksScreen(
 ) {
     val context = LocalContext.current
     val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
-    val database = remember(context) { AppDatabase.getInstance(context.applicationContext) }
-    val userPrefs = remember(context) { UserPreferences(context.applicationContext) }
-    val v402Repository = remember(database, userPrefs) { V402Repository(database, userPrefs) }
+    val container = remember(context) { com.example.di.LifeOsContainer.get(context) }
+    val v402Repository = container.v402Repository
     val savedFilters by remember(v402Repository, activeProfileId) {
         v402Repository.getSavedFiltersFlow(activeProfileId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())

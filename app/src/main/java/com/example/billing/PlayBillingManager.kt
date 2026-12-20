@@ -107,34 +107,36 @@ class PlayBillingManager(
             .setProductList(productList)
             .build()
 
-        billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
-            if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
-                val details = productDetailsList.firstOrNull { it.productId == productId }
-                if (details != null) {
-                    cachedProductDetails = details
-                    val subscriptionOfferDetails = details.subscriptionOfferDetails
-                    val monthlyOffer = subscriptionOfferDetails?.firstOrNull()
-                    if (monthlyOffer != null) {
-                        val pricingPhase = monthlyOffer.pricingPhases.pricingPhaseList.lastOrNull()
-                        val trialPhase = monthlyOffer.pricingPhases.pricingPhaseList.firstOrNull { it.priceAmountMicros == 0L }
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+            billingClient.queryProductDetailsAsync(params) { billingResult, productDetailsList ->
+                if (billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
+                    val details = productDetailsList.firstOrNull { it.productId == productId }
+                    if (details != null) {
+                        cachedProductDetails = details
+                        val subscriptionOfferDetails = details.subscriptionOfferDetails
+                        val monthlyOffer = subscriptionOfferDetails?.firstOrNull()
+                        if (monthlyOffer != null) {
+                            val pricingPhase = monthlyOffer.pricingPhases.pricingPhaseList.lastOrNull()
+                            val trialPhase = monthlyOffer.pricingPhases.pricingPhaseList.firstOrNull { it.priceAmountMicros == 0L }
+                            val trialDays = if (trialPhase != null) parseTrialDaysFromIsoPeriod(trialPhase.billingPeriod) else 0
 
-                        val trialDays = if (trialPhase != null && trialPhase.billingPeriod.contains("P7D")) 7 else if (trialPhase != null) 7 else 0
-
-                        _subscriptionProduct.value = SubscriptionProduct(
-                            productId = details.productId,
-                            basePlanId = monthlyOffer.basePlanId,
-                            offerId = monthlyOffer.offerId,
-                            title = details.title,
-                            description = details.description,
-                            formattedPrice = pricingPhase?.formattedPrice ?: "",
-                            priceCurrencyCode = pricingPhase?.priceCurrencyCode ?: "",
-                            priceMicros = pricingPhase?.priceAmountMicros ?: 0L,
-                            billingPeriod = pricingPhase?.billingPeriod ?: "P1M",
-                            freeTrialPeriod = trialPhase?.billingPeriod,
-                            freeTrialDays = trialDays
-                        )
+                            _subscriptionProduct.value = SubscriptionProduct(
+                                productId = details.productId,
+                                basePlanId = monthlyOffer.basePlanId,
+                                offerId = monthlyOffer.offerId,
+                                title = details.title,
+                                description = details.description,
+                                formattedPrice = pricingPhase?.formattedPrice ?: "",
+                                priceCurrencyCode = pricingPhase?.priceCurrencyCode ?: "",
+                                priceMicros = pricingPhase?.priceAmountMicros ?: 0L,
+                                billingPeriod = pricingPhase?.billingPeriod ?: "P1M",
+                                freeTrialPeriod = trialPhase?.billingPeriod,
+                                freeTrialDays = trialDays
+                            )
+                        }
                     }
                 }
+                if (cont.isActive) cont.resume(Unit) {}
             }
         }
     }
@@ -265,6 +267,24 @@ class PlayBillingManager(
             BillingClient.BillingResponseCode.ITEM_NOT_OWNED -> BillingResultStatus.ITEM_NOT_OWNED
             BillingClient.BillingResponseCode.NETWORK_ERROR -> BillingResultStatus.NETWORK_ERROR
             else -> BillingResultStatus.ERROR
+        }
+    }
+
+    companion object {
+        /**
+         * Parses an ISO-8601 billing period (e.g. P3D, P7D, P14D, P1W, P1M, P1Y) into approximate trial days.
+         */
+        fun parseTrialDaysFromIsoPeriod(isoPeriod: String?): Int {
+            if (isoPeriod.isNullOrBlank()) return 0
+            val m = Regex("^P(\\d+)([DWMY])$", RegexOption.IGNORE_CASE).matchEntire(isoPeriod.trim()) ?: return 0
+            val count = m.groupValues[1].toIntOrNull()?.coerceAtLeast(0) ?: return 0
+            return when (m.groupValues[2].uppercase()) {
+                "D" -> count
+                "W" -> count * 7
+                "M" -> count * 30
+                "Y" -> count * 365
+                else -> 0
+            }
         }
     }
 }

@@ -88,7 +88,7 @@ fun FocusTimerScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val db = remember(context) { AppDatabase.getInstance(context.applicationContext) }
+    val db = remember(context) { com.example.di.LifeOsContainer.get(context).database }
     val sessions by repository.getFocusSessionsFlow(profileId).collectAsStateWithLifecycle(initialValue = emptyList())
     val obsessions by remember(db, profileId) {
         db.obsessionDao().getProfilesForProfileFlow(profileId)

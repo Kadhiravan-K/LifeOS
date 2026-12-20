@@ -53,9 +53,9 @@ fun HabitsScreen(
     val heatmapShowDates by viewModel.heatmapShowDatesHabits.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
-    val database = remember(context) { AppDatabase.getInstance(context.applicationContext) }
-    val userPrefs = remember(context) { UserPreferences(context.applicationContext) }
-    val v402Repository = remember(database, userPrefs) { V402Repository(database, userPrefs) }
+    val container = remember(context) { com.example.di.LifeOsContainer.get(context) }
+    val database = container.database
+    val v402Repository = container.v402Repository
     val habitEntities by remember(database, activeProfileId) {
         database.habitDao().getHabitsForProfile(activeProfileId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
