@@ -471,6 +471,12 @@ internal fun SettingsHubView(
                             onClick = { onNavigateToSubpage(SettingsSubpage.RECHARGE_SLEEP) }
                         )
                     }
+                    SettingsNavigationCard(
+                        icon = Icons.Default.AutoAwesome,
+                        title = "Obsession Mode",
+                        subtitle = "Focused objectives, non-negotiables, milestones & recovery guard",
+                        onClick = { onNavigateToSubpage(SettingsSubpage.OBSESSION) }
+                    )
                 }
             }
 

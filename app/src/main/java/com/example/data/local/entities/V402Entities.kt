@@ -89,6 +89,7 @@ data class ShoppingItemEntity(
         Index("profileId"),
         Index("linkedTaskId"),
         Index("linkedHabitId"),
+        Index("obsessionId"),
         Index("startedAtEpochMs")
     ]
 )
@@ -99,6 +100,7 @@ data class FocusSessionEntity(
     val mode: String = "POMODORO", // POMODORO, SHORT_BREAK, LONG_BREAK, STOPWATCH
     val linkedTaskId: Long? = null,
     val linkedHabitId: Long? = null,
+    val obsessionId: Long? = null, // Optional link to ObsessionProfileEntity
     val label: String = "",
     val plannedDurationSeconds: Int = 1500, // 25m default
     val actualFocusedSeconds: Int = 0,

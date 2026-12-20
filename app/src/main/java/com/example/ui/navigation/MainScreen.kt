@@ -223,7 +223,8 @@ fun MainScreen(
                                 onNavigateToCalendar = { navManager.navigateTo(NavigationItem.CALENDAR) },
                                 onNavigateToPlanning = { navManager.navigateTo(NavigationItem.PLANNING) },
                                 onNavigateToGamification = { navManager.navigateTo(NavigationItem.GAMIFICATION) },
-                                onNavigateToAnalytics = { navManager.navigateTo(NavigationItem.ANALYTICS) }
+                                onNavigateToAnalytics = { navManager.navigateTo(NavigationItem.ANALYTICS) },
+                                onNavigateToObsession = { navManager.navigateTo(NavigationItem.OBSESSION) }
                             )
                         }
 
@@ -313,6 +314,15 @@ fun MainScreen(
                             com.example.ui.screens.giveget.GiveGetScreen(
                                 viewModel = viewModel,
                                 onNavigateBack = { navManager.popBack() },
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+
+                        NavigationItem.OBSESSION -> {
+                            com.example.ui.screens.obsession.ObsessionScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = { navManager.popBack() },
+                                onOpenFocusTimer = { navManager.navigateTo(NavigationItem.FOCUS_TIMER) },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }

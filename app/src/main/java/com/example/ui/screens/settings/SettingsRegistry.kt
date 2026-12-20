@@ -24,7 +24,8 @@ enum class SettingsSubpage {
     EISENHOWER,
     FOCUS_TIMER,
     CALCULATOR,
-    RECHARGE_SLEEP
+    RECHARGE_SLEEP,
+    OBSESSION
 }
 
 data class SettingsSearchItem(
@@ -77,5 +78,6 @@ fun getSettingsSearchRegistry(
     SettingsSearchItem("Eisenhower Matrix", "Four-quadrant priority board operating on canonical LifeOS tasks", "Productivity & Planners", SettingsSubpage.EISENHOWER, listOf("eisenhower", "matrix", "quadrant", "urgent", "important", "prioritize")),
     SettingsSearchItem("Focus Timer", "Pomodoro (25/5/15m) and Stopwatch timer with strict mode and session history", "Productivity & Planners", SettingsSubpage.FOCUS_TIMER, listOf("focus", "pomodoro", "timer", "stopwatch", "deep work", "session")),
     SettingsSearchItem("Multi-Mode Calculator", "Offline standard, scientific, age, date difference, and overnight duration calculator", "Productivity & Planners", SettingsSubpage.CALCULATOR, listOf("calculator", "scientific", "age", "date", "duration", "math", "offline")),
-    SettingsSearchItem("Mobile Recharge & Sleep Trackers", "Recharge validity/expiry countdowns and manual overnight sleep logs", "Productivity & Planners", SettingsSubpage.RECHARGE_SLEEP, listOf("recharge", "sim", "mobile", "validity", "expiry", "sleep", "bedtime", "wake"))
+    SettingsSearchItem("Mobile Recharge & Sleep Trackers", "Recharge validity/expiry countdowns and manual overnight sleep logs", "Productivity & Planners", SettingsSubpage.RECHARGE_SLEEP, listOf("recharge", "sim", "mobile", "validity", "expiry", "sleep", "bedtime", "wake")),
+    SettingsSearchItem("Obsession Mode", "Focused objectives, daily non-negotiables, linked tasks/habits, milestones, insights & recovery guard", "Productivity & Planners", SettingsSubpage.OBSESSION, listOf("obsession", "goal", "focus", "challenge", "milestone", "deep work", "recovery", "non-negotiable"))
 )

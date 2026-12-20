@@ -1698,3 +1698,89 @@ val MIGRATION_26_27 = object : Migration(26, 27) {
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_calculator_history_timestamp` ON `calculator_history` (`timestamp`)")
     }
 }
+
+/**
+ * Room v27 → v28: LifeOS Obsession Mode.
+ * Non-destructively adds obsession_profiles, obsession_commitments (FK links to canonical
+ * Task/Habit IDs), obsession_milestones, and nullable obsessionId on focus_sessions.
+ */
+val MIGRATION_27_28 = object : Migration(27, 28) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Optional Obsession association on existing focus_sessions
+        db.execSQL("ALTER TABLE `focus_sessions` ADD COLUMN `obsessionId` INTEGER")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_sessions_obsessionId` ON `focus_sessions` (`obsessionId`)")
+
+        // 2. Obsession profiles
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `obsession_profiles` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `description` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `motivation` TEXT NOT NULL,
+                `emoji` TEXT NOT NULL,
+                `accentColorHex` INTEGER NOT NULL,
+                `startDateIso` TEXT NOT NULL,
+                `targetDateIso` TEXT NOT NULL,
+                `durationDays` INTEGER NOT NULL,
+                `isPrimary` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `dailyFocusTargetMinutes` INTEGER NOT NULL,
+                `weeklyFocusTargetMinutes` INTEGER NOT NULL,
+                `maxDailyFocusWarningMinutes` INTEGER NOT NULL,
+                `sleepTargetMinutes` INTEGER NOT NULL,
+                `pausedAtEpochMs` INTEGER,
+                `totalPausedDays` INTEGER NOT NULL,
+                `completedAtEpochMs` INTEGER,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_profiles_profileId` ON `obsession_profiles` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_profiles_status` ON `obsession_profiles` (`status`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_profiles_profileId_isPrimary` ON `obsession_profiles` (`profileId`, `isPrimary`)")
+
+        // 3. Obsession commitments (links canonical Task/Habit records; never duplicates them)
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `obsession_commitments` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `obsessionId` INTEGER NOT NULL,
+                `entityType` TEXT NOT NULL,
+                `linkedEntityId` INTEGER NOT NULL,
+                `isNonNegotiable` INTEGER NOT NULL,
+                `scheduleType` TEXT NOT NULL,
+                `scheduleDaysCsv` TEXT NOT NULL,
+                `orderIndex` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                FOREIGN KEY(`obsessionId`) REFERENCES `obsession_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_commitments_profileId` ON `obsession_commitments` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_commitments_obsessionId` ON `obsession_commitments` (`obsessionId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_commitments_linkedEntityId` ON `obsession_commitments` (`linkedEntityId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_obsession_commitments_profileId_obsessionId_entityType_linkedEntityId` ON `obsession_commitments` (`profileId`, `obsessionId`, `entityType`, `linkedEntityId`)")
+
+        // 4. Obsession milestones
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `obsession_milestones` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `obsessionId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `notes` TEXT NOT NULL,
+                `targetDateIso` TEXT,
+                `isCompleted` INTEGER NOT NULL,
+                `completedAtEpochMs` INTEGER,
+                `orderIndex` INTEGER NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL,
+                FOREIGN KEY(`obsessionId`) REFERENCES `obsession_profiles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_milestones_profileId` ON `obsession_milestones` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_milestones_obsessionId` ON `obsession_milestones` (`obsessionId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_obsession_milestones_targetDateIso` ON `obsession_milestones` (`targetDateIso`)")
+    }
+}

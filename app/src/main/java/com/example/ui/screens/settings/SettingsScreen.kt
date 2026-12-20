@@ -357,6 +357,14 @@ fun SettingsScreen(
             )
             return
         }
+        SettingsSubpage.OBSESSION -> {
+            com.example.ui.screens.obsession.ObsessionScreen(
+                viewModel = viewModel,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB },
+                onOpenFocusTimer = { currentSubpage = SettingsSubpage.FOCUS_TIMER }
+            )
+            return
+        }
         else -> {}
     }
 

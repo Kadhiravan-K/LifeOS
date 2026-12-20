@@ -102,6 +102,22 @@ class Release4BackupRestoreV2UnitTest {
         seedHealthAndTrackerEntities(sourceDb)
         seedSubscriptionAndWorkspaceEntities(sourceDb)
         seedGlossaryAndMcpEntities(sourceDb)
+        val obsId = sourceDb.obsessionDao().insertProfile(
+            com.example.data.local.entities.ObsessionProfileEntity(
+                profileId = 1L, title = "Seeded Obsession",
+                startDateIso = "2026-12-01", targetDateIso = "2026-12-30", durationDays = 30, isPrimary = true
+            )
+        )
+        sourceDb.obsessionDao().insertCommitment(
+            com.example.data.local.entities.ObsessionCommitmentEntity(
+                profileId = 1L, obsessionId = obsId, entityType = "TASK", linkedEntityId = 1L
+            )
+        )
+        sourceDb.obsessionDao().insertMilestone(
+            com.example.data.local.entities.ObsessionMilestoneEntity(
+                profileId = 1L, obsessionId = obsId, title = "Seeded Milestone"
+            )
+        )
 
         // 2. Export Database to Backup v2
         val exportedJson = DataExportImportManager.exportAllData(sourceDb)
@@ -112,7 +128,7 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(2, root.getInt("version"))
         assertEquals(2, root.getInt("formatVersion"))
         assertEquals("4.0.2", root.getString("appVersion"))
-        assertEquals(27, root.getInt("databaseVersion"))
+        assertEquals(28, root.getInt("databaseVersion"))
         assertTrue("Export must contain metadata block", root.has("metadata"))
 
         val metadata = root.getJSONObject("metadata")
@@ -127,8 +143,8 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(true, summary.isChecksumValid)
         assertEquals(false, summary.isLegacy)
 
-        // Verify all 40 legacy + 11 v20-v26 + 8 v27 entities (59 total) counted in summary
-        assertEquals(59, DataExportImportManager.ALL_ENTITY_KEYS.size)
+        // Verify all 40 legacy + 11 v20-v26 + 8 v27 + 3 v28 entities (62 total) counted in summary
+        assertEquals(62, DataExportImportManager.ALL_ENTITY_KEYS.size)
         DataExportImportManager.ALL_ENTITY_KEYS.forEach { key ->
             assertTrue("Entity count for '$key' must exist in summary", summary.entityCounts.containsKey(key))
             assertTrue("Entity count for '$key' must be > 0", summary.entityCounts[key]!! > 0)

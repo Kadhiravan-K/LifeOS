@@ -88,7 +88,7 @@ object DataExportImportManager {
 
     const val BACKUP_FORMAT_VERSION = 2
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
-    const val DATABASE_VERSION = 27
+    const val DATABASE_VERSION = 28
     const val MAX_BACKUP_SIZE_BYTES = 50_000_000
 
     /**
@@ -154,6 +154,9 @@ object DataExportImportManager {
         "shifts",
         // v4.0.2 (Room v27) entities
         "calculator_history",
+        "obsession_profiles",
+        "obsession_commitments",
+        "obsession_milestones",
         "focus_sessions",
         "mobile_recharges",
         "saved_task_filters",
@@ -1301,6 +1304,9 @@ object DataExportImportManager {
                 // PHASE 1: DELETE ALL (Reverse-Dependency Order)
                 // -----------------------------------------------------------------
                 database.calculatorHistoryDao().clearAllHistory()
+                database.obsessionDao().clearAllMilestones()
+                database.obsessionDao().clearAllCommitments()
+                database.obsessionDao().clearAllProfiles()
                 database.sleepLogDao().clearAllSleepLogs()
                 database.mobileRechargeDao().clearAllRecharges()
                 database.streakFreezeDao().clearAllTransactions()
@@ -2754,6 +2760,7 @@ object DataExportImportManager {
                     put("id", s.id); put("profileId", s.profileId); put("mode", s.mode)
                     put("linkedTaskId", s.linkedTaskId ?: JSONObject.NULL)
                     put("linkedHabitId", s.linkedHabitId ?: JSONObject.NULL)
+                    put("obsessionId", s.obsessionId ?: JSONObject.NULL)
                     put("label", s.label); put("plannedDurationSeconds", s.plannedDurationSeconds)
                     put("actualFocusedSeconds", s.actualFocusedSeconds); put("strictMode", s.strictMode)
                     put("status", s.status); put("startedAtEpochMs", s.startedAtEpochMs)
@@ -2813,6 +2820,63 @@ object DataExportImportManager {
                 put(JSONObject().apply {
                     put("id", c.id); put("profileId", c.profileId); put("mode", c.mode)
                     put("expression", c.expression); put("result", c.result); put("timestamp", c.timestamp)
+                })
+            }
+        })
+
+        // Obsession Mode (Room v28)
+        val obsProfiles = database.obsessionDao().getAllProfilesList()
+        entityCounts["obsession_profiles"] = obsProfiles.size
+        root.put("obsession_profiles", JSONArray().apply {
+            obsProfiles.forEach { p ->
+                put(JSONObject().apply {
+                    put("id", p.id); put("profileId", p.profileId); put("title", p.title)
+                    put("description", p.description); put("category", p.category)
+                    put("motivation", p.motivation); put("emoji", p.emoji)
+                    put("accentColorHex", p.accentColorHex)
+                    put("startDateIso", p.startDateIso); put("targetDateIso", p.targetDateIso)
+                    put("durationDays", p.durationDays); put("isPrimary", p.isPrimary)
+                    put("status", p.status)
+                    put("dailyFocusTargetMinutes", p.dailyFocusTargetMinutes)
+                    put("weeklyFocusTargetMinutes", p.weeklyFocusTargetMinutes)
+                    put("maxDailyFocusWarningMinutes", p.maxDailyFocusWarningMinutes)
+                    put("sleepTargetMinutes", p.sleepTargetMinutes)
+                    put("pausedAtEpochMs", p.pausedAtEpochMs ?: JSONObject.NULL)
+                    put("totalPausedDays", p.totalPausedDays)
+                    put("completedAtEpochMs", p.completedAtEpochMs ?: JSONObject.NULL)
+                    put("createdAt", p.createdAt); put("updatedAt", p.updatedAt)
+                })
+            }
+        })
+
+        val obsCommitments = database.obsessionDao().getAllCommitmentsList()
+        entityCounts["obsession_commitments"] = obsCommitments.size
+        root.put("obsession_commitments", JSONArray().apply {
+            obsCommitments.forEach { cm ->
+                put(JSONObject().apply {
+                    put("id", cm.id); put("profileId", cm.profileId)
+                    put("obsessionId", cm.obsessionId); put("entityType", cm.entityType)
+                    put("linkedEntityId", cm.linkedEntityId)
+                    put("isNonNegotiable", cm.isNonNegotiable)
+                    put("scheduleType", cm.scheduleType); put("scheduleDaysCsv", cm.scheduleDaysCsv)
+                    put("orderIndex", cm.orderIndex); put("createdAt", cm.createdAt)
+                })
+            }
+        })
+
+        val obsMilestones = database.obsessionDao().getAllMilestonesList()
+        entityCounts["obsession_milestones"] = obsMilestones.size
+        root.put("obsession_milestones", JSONArray().apply {
+            obsMilestones.forEach { ms ->
+                put(JSONObject().apply {
+                    put("id", ms.id); put("profileId", ms.profileId)
+                    put("obsessionId", ms.obsessionId); put("title", ms.title)
+                    put("notes", ms.notes)
+                    put("targetDateIso", ms.targetDateIso ?: JSONObject.NULL)
+                    put("isCompleted", ms.isCompleted)
+                    put("completedAtEpochMs", ms.completedAtEpochMs ?: JSONObject.NULL)
+                    put("orderIndex", ms.orderIndex)
+                    put("createdAt", ms.createdAt); put("updatedAt", ms.updatedAt)
                 })
             }
         })
@@ -2895,6 +2959,7 @@ object DataExportImportManager {
                         mode = o.optString("mode", "POMODORO"),
                         linkedTaskId = if (o.isNull("linkedTaskId")) null else o.optLong("linkedTaskId"),
                         linkedHabitId = if (o.isNull("linkedHabitId")) null else o.optLong("linkedHabitId"),
+                        obsessionId = if (o.isNull("obsessionId")) null else o.optLong("obsessionId"),
                         label = o.optString("label", ""),
                         plannedDurationSeconds = o.optInt("plannedDurationSeconds", 1500),
                         actualFocusedSeconds = o.optInt("actualFocusedSeconds", 0),
@@ -2986,6 +3051,78 @@ object DataExportImportManager {
                 }
             }
             database.calculatorHistoryDao().insertHistoryList(list)
+        }
+
+        // Obsession Mode (Room v28)
+        root.optJSONArray("obsession_profiles")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(com.example.data.local.entities.ObsessionProfileEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        title = o.getString("title"), description = o.optString("description", ""),
+                        category = o.optString("category", "CUSTOM"),
+                        motivation = o.optString("motivation", ""),
+                        emoji = o.optString("emoji", "🎯"),
+                        accentColorHex = o.optLong("accentColorHex", 0xFF6366F1),
+                        startDateIso = o.optString("startDateIso", ""),
+                        targetDateIso = o.optString("targetDateIso", ""),
+                        durationDays = o.optInt("durationDays", 30),
+                        isPrimary = o.optBoolean("isPrimary", false),
+                        status = o.optString("status", "ACTIVE"),
+                        dailyFocusTargetMinutes = o.optInt("dailyFocusTargetMinutes", 60),
+                        weeklyFocusTargetMinutes = o.optInt("weeklyFocusTargetMinutes", 360),
+                        maxDailyFocusWarningMinutes = o.optInt("maxDailyFocusWarningMinutes", 240),
+                        sleepTargetMinutes = o.optInt("sleepTargetMinutes", 420),
+                        pausedAtEpochMs = if (o.isNull("pausedAtEpochMs")) null else o.optLong("pausedAtEpochMs"),
+                        totalPausedDays = o.optInt("totalPausedDays", 0),
+                        completedAtEpochMs = if (o.isNull("completedAtEpochMs")) null else o.optLong("completedAtEpochMs"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.obsessionDao().insertProfiles(list)
+        }
+
+        root.optJSONArray("obsession_commitments")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(com.example.data.local.entities.ObsessionCommitmentEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        obsessionId = o.getLong("obsessionId"),
+                        entityType = o.optString("entityType", "TASK"),
+                        linkedEntityId = o.getLong("linkedEntityId"),
+                        isNonNegotiable = o.optBoolean("isNonNegotiable", true),
+                        scheduleType = o.optString("scheduleType", "DAILY"),
+                        scheduleDaysCsv = o.optString("scheduleDaysCsv", ""),
+                        orderIndex = o.optInt("orderIndex", 0),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.obsessionDao().insertCommitments(list)
+        }
+
+        root.optJSONArray("obsession_milestones")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(com.example.data.local.entities.ObsessionMilestoneEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        obsessionId = o.getLong("obsessionId"),
+                        title = o.getString("title"), notes = o.optString("notes", ""),
+                        targetDateIso = if (o.isNull("targetDateIso")) null else o.optString("targetDateIso"),
+                        isCompleted = o.optBoolean("isCompleted", false),
+                        completedAtEpochMs = if (o.isNull("completedAtEpochMs")) null else o.optLong("completedAtEpochMs"),
+                        orderIndex = o.optInt("orderIndex", 0),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.obsessionDao().insertMilestones(list)
         }
     }
 }

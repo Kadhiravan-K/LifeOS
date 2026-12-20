@@ -85,9 +85,12 @@ import com.example.data.local.entities.WaterLogEntity
         com.example.data.local.entities.StreakFreezeTransactionEntity::class,
         com.example.data.local.entities.MobileRechargeEntity::class,
         com.example.data.local.entities.SleepLogEntity::class,
-        com.example.data.local.entities.CalculatorHistoryEntity::class
+        com.example.data.local.entities.CalculatorHistoryEntity::class,
+        com.example.data.local.entities.ObsessionProfileEntity::class,
+        com.example.data.local.entities.ObsessionCommitmentEntity::class,
+        com.example.data.local.entities.ObsessionMilestoneEntity::class
     ],
-    version = 27,
+    version = 28,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -122,6 +125,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun mobileRechargeDao(): com.example.data.local.dao.MobileRechargeDao
     abstract fun sleepLogDao(): com.example.data.local.dao.SleepLogDao
     abstract fun calculatorHistoryDao(): com.example.data.local.dao.CalculatorHistoryDao
+    abstract fun obsessionDao(): com.example.data.local.dao.ObsessionDao
 
     companion object {
         @Volatile
@@ -177,7 +181,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_23_24,
                         MIGRATION_24_25,
                         MIGRATION_25_26,
-                        MIGRATION_26_27
+                        MIGRATION_26_27,
+                        MIGRATION_27_28
                     )
                     .build()
                 INSTANCE = instance

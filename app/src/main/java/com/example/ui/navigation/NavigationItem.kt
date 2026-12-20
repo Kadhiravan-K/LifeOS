@@ -130,6 +130,12 @@ enum class NavigationItem(
         label = "Recharge & Sleep",
         selectedIcon = Icons.Filled.SelfImprovement,
         unselectedIcon = Icons.Outlined.SelfImprovement
+    ),
+    OBSESSION(
+        route = "obsession",
+        label = "Obsession",
+        selectedIcon = Icons.Filled.LocalFireDepartment,
+        unselectedIcon = Icons.Outlined.LocalFireDepartment
     );
 
     companion object {
@@ -151,7 +157,8 @@ enum class NavigationItem(
             EISENHOWER,
             FOCUS_TIMER,
             CALCULATOR,
-            RECHARGE_SLEEP
+            RECHARGE_SLEEP,
+            OBSESSION
         )
 
         fun fromSlotKey(key: String?, defaultItem: NavigationItem): NavigationItem {

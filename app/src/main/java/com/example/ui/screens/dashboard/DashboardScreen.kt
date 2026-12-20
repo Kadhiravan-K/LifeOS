@@ -110,6 +110,7 @@ fun DashboardScreen(
     onNavigateToPlanning: (() -> Unit)? = null,
     onNavigateToGamification: (() -> Unit)? = null,
     onNavigateToAnalytics: (() -> Unit)? = null,
+    onNavigateToObsession: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -271,6 +272,16 @@ fun DashboardScreen(
         }
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        // --- Compact Obsession Mode Widget ---
+        if (onNavigateToObsession != null) {
+            val obsProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+            com.example.ui.screens.obsession.ObsessionDashboardWidget(
+                profileId = obsProfileId,
+                onOpenObsession = onNavigateToObsession
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         // --- Current & Next Task Live Focus Card ---
         if (uiState.currentTask != null || uiState.nextTask != null) {

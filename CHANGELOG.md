@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [4.0.2] - 2026-12-20
 
 ### Added
+- **Obsession Mode (Room v28, `MIGRATION_27_28`, `28.json`):** Added profile-isolated `obsession_profiles`, `obsession_commitments` (unique links to canonical `Task`/`Habit` records — zero duplication), `obsession_milestones`, and nullable `focus_sessions.obsessionId`. Implemented `ObsessionEngine` (transparent real-data progress, focus deduplication, deterministic trend/deadline insights, Recovery & Balance Guard), `ObsessionRepository` (transactional primary switching, pause/resume day accounting, idempotent XP/coin rewards via `XpEventEntity`), `ObsessionScreen`, and compact `ObsessionDashboardWidget` on `DashboardScreen`. Wired into `NavigationItem.OBSESSION`, `MainScreen`, `SettingsRegistry`, `SettingsScreen`, and Settings Hub.
+- **Consent-Gated Sleep Inactivity Estimator (`UsageStatsSleepEstimator.kt`):** Added optional local `UsageStatsManager` inactivity gap detector (with opt-in `PACKAGE_USAGE_STATS`, still zero `INTERNET` permission). Always returns an unconfirmed estimate requiring user review/confirmation before saving to `sleep_logs`.
 - **Room v27 Schema & Safe Migration (`MIGRATION_26_27`):** Non-destructively extended `tasks`, `habits`, and `gamification_profile` and added 8 new profile-isolated tables (`saved_task_filters`, `shopping_lists`, `shopping_items`, `focus_sessions`, `streak_freeze_transactions`, `mobile_recharges`, `sleep_logs`, `calculator_history`), exporting schema `27.json`.
 - **Habits Enhancement (`HabitV402Models.kt`, `HabitV402Controls.kt`):** Added `BINARY`, `NEGATIVE`, and `MEASURABLE` habit types, target operators (`AT_LEAST`, `AT_MOST`, `EXACT`), daily progress calculation, frequency rules (`DAILY`, `X_PER_WEEK`, `SELECTED_DAYS`, `EVERY_X_DAYS`), and skip/pause streak preservation — embedded directly into `HabitsScreen`.
 - **Task Management Enhancement (`TaskFilterEngine.kt`, `TaskV402Toolbar.kt`):** Added `parentTaskId` nested subtask support, `manualOrderIndex`, Smart Lists (`TODAY`, `TOMORROW`, `UPCOMING_7_DAYS`, `OVERDUE`, `NO_DATE`, `COMPLETED`), AND/OR multi-condition filter builder with saved/pinned filters (`SavedTaskFilterEntity`), sorting, grouping, and Eisenhower Matrix shortcut — embedded directly into `TasksScreen`.
@@ -22,11 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Backup & Restore v27:** Extended `DataExportImportManager` to export, clear, restore, and SHA-256 checksum all **59** Room v27 entities (extracting `exportExtendedEntities` / `exportV402Entities` / `restoreV402Entities` to avoid JVM 64KB `invokeSuspend` bytecode limit).
 
 ### Verification
-- `testDebugUnitTest`: **98 suites, 807 tests, 0 failures, 0 errors, 0 skipped** (including `V402UiIntegrationUnitTest`, `V402ModulesAndMigrationUnitTest`, and `Release4BackupRestoreV2UnitTest` across all 59 entities).
-- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `77` warnings, `40` baseline-filtered — `66` stale baseline entries; zero new warnings introduced).
-- `assembleDebug`: `29,590,632` bytes (`SHA-256: DA87D089701E848168CAC935536F4DD430D77D92EF1F9F1B8B69D6C322D83B4D`).
-- `assembleRelease` (R8): `5,888,192` bytes (`SHA-256: 5E609DC28053885CD7B7625D99AECF687146BA0B6BE1E010D9618BA57CC01BE3`).
-- Physical-device / instrumentation QA: **NOT RUN** (0 attached `adb` devices).
+- `testDebugUnitTest`: **99 suites, 815 tests, 0 failures, 0 errors, 0 skipped** (including `ObsessionModeUnitTest`, `V402UiIntegrationUnitTest`, `V402ModulesAndMigrationUnitTest`, and `Release4BackupRestoreV2UnitTest` across all **62** entities).
+- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `82` warnings, `40` baseline-filtered — `66` stale baseline entries).
+- `assembleDebug`: `30,640,593` bytes (`SHA-256: 66823C0BA09C259932AE74587F207015C05E27B1400DA8230172882D77CF5722`).
+- `assembleRelease` (R8): `5,937,368` bytes (`SHA-256: E920A09CD47A01277399F80CB4AB91E150DF2F975114003DEE21A3E423313DDC`).
+- Physical-device / instrumentation QA: **NOT RUN** (0 attached devices; `adb` unavailable in shell `PATH`).
 
 ---
 
