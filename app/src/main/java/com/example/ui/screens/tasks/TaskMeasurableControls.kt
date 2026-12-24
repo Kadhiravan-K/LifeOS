@@ -1,0 +1,140 @@
+package com.example.ui.screens.tasks
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.repository.V402Repository
+import com.example.domain.habit.HabitTargetOperator
+import com.example.domain.habit.HabitType
+import com.example.domain.habit.HabitV402Engine
+import com.example.domain.model.TaskItem
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+/**
+ * Interactive value-entry & progress footer rendered directly under MEASURABLE tasks in [TasksScreen].
+ * Supports custom units (ml, qty, pages, km, mins, etc.), smart quick-increment steps,
+ * and manual numeric entry. Reuses [HabitV402Engine] math with zero duplication.
+ */
+@Composable
+fun MeasurableTaskCardFooter(
+    task: TaskItem,
+    dateIso: String,
+    v402Repository: V402Repository,
+    modifier: Modifier = Modifier
+) {
+    if (!task.taskType.equals("MEASURABLE", ignoreCase = true)) return
+
+    val scope = rememberCoroutineScope()
+    val operator = HabitTargetOperator.fromString(task.targetOperator)
+    val dailyValues = remember(task.dailyValuesJson) { HabitV402Engine.parseDailyValues(task.dailyValuesJson) }
+    val currentVal = dailyValues[dateIso] ?: 0.0
+    val progress = HabitV402Engine.dailyProgressFraction(HabitType.MEASURABLE, operator, task.targetValue, currentVal)
+    val isMet = HabitV402Engine.isTargetMet(HabitType.MEASURABLE, operator, task.targetValue, currentVal)
+    val unitLabel = task.unit.trim()
+
+    val step = remember(task.targetValue, unitLabel) {
+        when {
+            unitLabel.equals("ml", ignoreCase = true) || task.targetValue >= 500.0 -> 250.0
+            task.targetValue >= 100.0 -> 10.0
+            task.targetValue >= 20.0 -> 5.0
+            else -> 1.0
+        }
+    }
+
+    var showValueDialog by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (isMet) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        modifier = modifier.fillMaxWidth().padding(top = 4.dp)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${fmtNum(currentVal)} ${operator.symbol} ${fmtNum(task.targetValue)} $unitLabel".trim(),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isMet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (currentVal > 0.0) {
+                        FilledTonalButton(
+                            onClick = { scope.launch { v402Repository.recordTaskValue(task.id, dateIso, (currentVal - step).coerceAtLeast(0.0)) } },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.height(28.dp)
+                        ) {
+                            Text("-${fmtNum(step)}", fontSize = 11.sp)
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = { scope.launch { v402Repository.recordTaskValue(task.id, dateIso, currentVal + step) } },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text("+${fmtNum(step)}", fontSize = 11.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { showValueDialog = true },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp)
+                    ) {
+                        Text("Set", fontSize = 11.sp)
+                    }
+                }
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
+            )
+        }
+    }
+
+    if (showValueDialog) {
+        var input by remember { mutableStateOf(if (currentVal == 0.0) "" else fmtNum(currentVal)) }
+        AlertDialog(
+            onDismissRequest = { showValueDialog = false },
+            title = { Text("Enter Value${if (unitLabel.isNotBlank()) " ($unitLabel)" else ""}") },
+            text = {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    label = { Text("Value${if (unitLabel.isNotBlank()) " in $unitLabel" else ""}") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val parsed = input.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    scope.launch {
+                        v402Repository.recordTaskValue(task.id, dateIso, parsed)
+                        showValueDialog = false
+                    }
+                }) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showValueDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+private fun fmtNum(v: Double): String {
+    return if (v % 1.0 == 0.0) v.toLong().toString()
+    else String.format(Locale.US, "%.1f", v)
+}

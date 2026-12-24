@@ -29,7 +29,7 @@ LifeOS is an offline-first, local-first personal productivity and execution oper
 
 ### 2. On-Device Data Storage
 All information entered into LifeOS is stored exclusively on your local device:
-- **Room SQLite Database (`lifeos_database.db` v29, 62 entities)**: Contains user-created entities including profiles, profile surveys, lock hashes, tasks (nested subtasks, Eisenhower assignments, manual ordering), recurrence patterns, project workspaces, saved task filters, habits (binary/negative/measurable, schedules, skip/pause history), daily habit logs, reminders, medication profiles, trackers, subscriptions, shifts, Give & Get transactions, Life Roadmap milestones/dreams, shopping lists & items, focus sessions, streak freeze transactions, mobile recharges, sleep logs, calculator history, Obsession Mode profiles/commitments/milestones, glossary learning data, scheduled productivity reports, gamification state, and MCP configurations.
+- **Room SQLite Database (`lifeos_database.db` v30, 62 entities)**: Contains user-created entities including profiles, profile surveys, lock hashes, tasks (nested subtasks, Eisenhower assignments, manual ordering), recurrence patterns, project workspaces, saved task filters, habits (binary/negative/measurable, schedules, skip/pause history), daily habit logs, reminders, medication profiles, trackers, subscriptions, shifts, Give & Get transactions, Life Roadmap milestones/dreams, shopping lists & items, focus sessions, streak freeze transactions, mobile recharges, sleep logs, calculator history, Obsession Mode profiles/commitments/milestones, glossary learning data, scheduled productivity reports, gamification state, and MCP configurations.
 - **Jetpack DataStore Preferences**: Stores local application configuration such as active theme IDs, appearance geometry, feedback settings, and notification channel configurations.
 
 ### 3. User Accounts and Identity
@@ -42,8 +42,9 @@ All information entered into LifeOS is stored exclusively on your local device:
 - Backup files (JSON v1 and v2 formats, SHA-256 integrity checksummed, stored unencrypted unless secured by the user's storage environment) are written directly to local file system directories or locations explicitly selected by the user.
 - LifeOS never automatically uploads, copies, or synchronizes backup files to any remote cloud service.
 
-### 5. Local Notifications and Alarms
+### 5. Local Notifications, Alarms & Optional Usage Access
 - Reminder alerts, medication schedules, and local scheduled productivity reports run on-device using Android's native `AlarmManager` (`SCHEDULE_EXACT_ALARM`), `WorkManager`, `RECEIVE_BOOT_COMPLETED`, `USE_FULL_SCREEN_INTENT` (for urgent full-screen alarm alerts), and `NotificationManager`.
+- **Optional Usage Access (`PACKAGE_USAGE_STATS`):** Used **solely** when you explicitly enable **Auto-Detect Sleep from Phone Screen Time** inside the Sleep Log. LifeOS scans local screen-on/off timestamps on-device to identify your longest overnight inactivity gap and suggest an *estimated* sleep window. You must review and confirm every suggestion before it is saved. Usage data is never uploaded, stored raw, or shared.
 - Reminders do not rely on remote push notifications, Firebase Cloud Messaging (FCM), or webhooks.
 
 ### 6. Subscriptions, Google Play Billing & Trial Transparency

@@ -299,7 +299,7 @@ class V402ModulesAndMigrationUnitTest {
     // 8. Backup & Restore v27 Round-Trip Test (all 59 entities)
     @Test
     fun backupRestore_v27_preservesAllNewV402Entities() = runBlocking {
-        assertEquals(29, DataExportImportManager.DATABASE_VERSION)
+        assertEquals(30, DataExportImportManager.DATABASE_VERSION)
         assertEquals(62, DataExportImportManager.ALL_ENTITY_KEYS.size)
 
         v402Repo.saveTaskFilter(SavedTaskFilterEntity(profileId = 1L, name = "Urgent Work", isPinned = true))

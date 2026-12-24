@@ -55,7 +55,13 @@ data class TaskEntity(
     // v4.0.2 Task Enhancements: true nested subtasks, Eisenhower override, manual ordering
     val parentTaskId: Long? = null,
     val eisenhowerQuadrant: String? = null,
-    val manualOrderIndex: Int = 0
+    val manualOrderIndex: Int = 0,
+    // v4.0.3 Measurable Tasks: value entry with custom unit (ml, qty, pages, etc.)
+    val taskType: String = "CHECKBOX", // "CHECKBOX" or "MEASURABLE"
+    val unit: String = "",
+    val targetValue: Double = 1.0,
+    val targetOperator: String = "AT_LEAST", // "AT_LEAST", "AT_MOST", "EXACT"
+    val dailyValuesJson: String = "{}" // JSON map "YYYY-MM-DD" -> numeric value
 )
 
 @Entity(

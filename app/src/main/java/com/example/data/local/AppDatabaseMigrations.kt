@@ -1813,3 +1813,17 @@ val MIGRATION_28_29 = object : Migration(28, 29) {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_sleep_logs_profileId_dateIso` ON `sleep_logs` (`profileId`, `dateIso`)")
     }
 }
+
+/**
+ * Room v29 → v30: Measurable Tasks (numeric value entry + custom unit such as ml, qty, pages, etc.).
+ * Non-destructively extends `tasks` with safe defaults so existing checkbox tasks are unchanged.
+ */
+val MIGRATION_29_30 = object : Migration(29, 30) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `taskType` TEXT NOT NULL DEFAULT 'CHECKBOX'")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `unit` TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `targetValue` REAL NOT NULL DEFAULT 1.0")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `targetOperator` TEXT NOT NULL DEFAULT 'AT_LEAST'")
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `dailyValuesJson` TEXT NOT NULL DEFAULT '{}'")
+    }
+}

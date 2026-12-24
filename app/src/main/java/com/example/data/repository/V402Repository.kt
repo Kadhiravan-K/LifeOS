@@ -61,6 +61,33 @@ class V402Repository(
         database.taskDao().updateTask(existing.copy(manualOrderIndex = newOrderIndex))
     }
 
+    /**
+     * Records a numeric value for a MEASURABLE task on [dateIso] and automatically marks
+     * completion based on [HabitTargetOperator] and [targetValue]. Reuses [HabitV402Engine].
+     */
+    suspend fun recordTaskValue(taskId: Long, dateIso: String, newValue: Double) {
+        val task = database.taskDao().getTaskById(taskId) ?: return
+        val values = HabitV402Engine.parseDailyValues(task.dailyValuesJson).toMutableMap()
+        val safeVal = newValue.coerceAtLeast(0.0)
+        values[dateIso] = safeVal
+        val met = HabitV402Engine.isTargetMet(
+            com.example.domain.habit.HabitType.MEASURABLE,
+            com.example.domain.habit.HabitTargetOperator.fromString(task.targetOperator),
+            task.targetValue,
+            safeVal
+        )
+        val completed = JsonMappers.parseStringList(task.completedDatesJson).toMutableSet()
+        if (met) completed.add(dateIso) else completed.remove(dateIso)
+        val isOneTimeDone = if (task.recurrenceType == "NONE") met else task.isOneTimeCompleted
+        database.taskDao().updateTask(
+            task.copy(
+                dailyValuesJson = HabitV402Engine.serializeDailyValues(values),
+                completedDatesJson = JsonMappers.serializeStringList(completed),
+                isOneTimeCompleted = isOneTimeDone
+            )
+        )
+    }
+
     // --- Habit v4.0.2 Mutations (measurable increment, skip/pause) ---
     suspend fun recordHabitValue(habitId: Long, dateIso: String, newValue: Double) {
         val habit = database.habitDao().getHabitById(habitId) ?: return

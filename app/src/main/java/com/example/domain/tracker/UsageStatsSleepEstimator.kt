@@ -24,6 +24,7 @@ data class SleepInactivityEstimate(
     val estimatedBedTimeIso: String,
     val estimatedWakeTimeIso: String,
     val inactiveDurationMinutes: Int,
+    val activeScreenMinutesInWindow: Int = 0,
     val disclaimer: String = "Estimated from phone inactivity only — NOT confirmed sleep. Review and edit before saving."
 )
 
@@ -62,8 +63,8 @@ object UsageStatsSleepEstimator {
     }
 
     /**
-     * Scans the previous evening through morning window locally using [UsageStatsManager]
-     * to find the longest continuous screen-off / inactivity gap (minimum 3 hours).
+     * Scans the previous evening (20:00) through morning (12:00) window locally using
+     * [UsageStatsManager] to find the longest continuous phone-inactivity gap (minimum 3 hours).
      * Returns null if permission is missing, revoked, or no qualifying gap exists.
      */
     fun estimateLastNightWindow(
@@ -83,22 +84,43 @@ object UsageStatsSleepEstimator {
         if (windowEndMs <= windowStartMs) return null
 
         val activityTimestamps = mutableListOf<Long>()
+        var screenOnStart: Long? = null
+        var activeMs = 0L
+
         return try {
             val events = usm.queryEvents(windowStartMs, windowEndMs)
             val event = UsageEvents.Event()
             while (events.hasNextEvent()) {
                 events.getNextEvent(event)
-                val isInteraction = event.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
-                    event.eventType == UsageEvents.Event.SCREEN_INTERACTIVE ||
-                    event.eventType == UsageEvents.Event.KEYGUARD_HIDDEN
-                if (isInteraction) {
-                    activityTimestamps.add(event.timeStamp)
+                when (event.eventType) {
+                    UsageEvents.Event.SCREEN_INTERACTIVE,
+                    UsageEvents.Event.KEYGUARD_HIDDEN,
+                    UsageEvents.Event.ACTIVITY_RESUMED -> {
+                        activityTimestamps.add(event.timeStamp)
+                        if (event.eventType == UsageEvents.Event.SCREEN_INTERACTIVE && screenOnStart == null) {
+                            screenOnStart = event.timeStamp
+                        }
+                    }
+                    UsageEvents.Event.SCREEN_NON_INTERACTIVE -> {
+                        activityTimestamps.add(event.timeStamp)
+                        val start = screenOnStart
+                        if (start != null && event.timeStamp > start) {
+                            activeMs += (event.timeStamp - start)
+                        }
+                        screenOnStart = null
+                    }
                 }
             }
+            val finalStart = screenOnStart
+            if (finalStart != null && windowEndMs > finalStart) {
+                activeMs += (windowEndMs - finalStart)
+            }
+            val activeMinutes = (activeMs / 60_000L).toInt().coerceAtLeast(0)
             estimateFromTimestamps(
                 timestamps = activityTimestamps,
                 wakeDateIso = wakeDate.toString(),
-                zoneId = zoneId
+                zoneId = zoneId,
+                activeScreenMinutesInWindow = activeMinutes
             )
         } catch (_: Exception) {
             null
@@ -106,13 +128,14 @@ object UsageStatsSleepEstimator {
     }
 
     /**
-     * Pure testable helper: identifies the longest gap >= 180 minutes between consecutive events.
+     * Pure testable helper: identifies the longest gap >= [minGapMinutes] between consecutive events.
      */
     internal fun estimateFromTimestamps(
         timestamps: List<Long>,
         wakeDateIso: String,
         zoneId: ZoneId = ZoneId.systemDefault(),
-        minGapMinutes: Int = 180
+        minGapMinutes: Int = 180,
+        activeScreenMinutesInWindow: Int = 0
     ): SleepInactivityEstimate? {
         val sorted = timestamps.distinct().sorted()
         if (sorted.size < 2) return null
@@ -139,7 +162,8 @@ object UsageStatsSleepEstimator {
             dateIso = wakeDateIso,
             estimatedBedTimeIso = bedTime,
             estimatedWakeTimeIso = wakeTime,
-            inactiveDurationMinutes = gapMinutes
+            inactiveDurationMinutes = gapMinutes,
+            activeScreenMinutesInWindow = activeScreenMinutesInWindow
         )
     }
 }

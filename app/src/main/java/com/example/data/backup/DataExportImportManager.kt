@@ -88,7 +88,7 @@ object DataExportImportManager {
 
     const val BACKUP_FORMAT_VERSION = 2
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
-    const val DATABASE_VERSION = 29
+    const val DATABASE_VERSION = 30
     const val MAX_BACKUP_SIZE_BYTES = 50_000_000
 
     /**
@@ -290,6 +290,12 @@ object DataExportImportManager {
                 put("parentTaskId", t.parentTaskId ?: JSONObject.NULL)
                 put("eisenhowerQuadrant", t.eisenhowerQuadrant ?: JSONObject.NULL)
                 put("manualOrderIndex", t.manualOrderIndex)
+                // v4.0.3 (Room v30) Measurable Tasks
+                put("taskType", t.taskType)
+                put("unit", t.unit)
+                put("targetValue", t.targetValue)
+                put("targetOperator", t.targetOperator)
+                put("dailyValuesJson", t.dailyValuesJson)
             })
         }
         root.put("tasks", tasksArr)
@@ -1764,7 +1770,13 @@ object DataExportImportManager {
                             // v4.0.2 (Room v27)
                             parentTaskId = if (obj.isNull("parentTaskId")) null else obj.optLong("parentTaskId"),
                             eisenhowerQuadrant = if (obj.isNull("eisenhowerQuadrant")) null else obj.optString("eisenhowerQuadrant"),
-                            manualOrderIndex = obj.optInt("manualOrderIndex", 0)
+                            manualOrderIndex = obj.optInt("manualOrderIndex", 0),
+                            // v4.0.3 (Room v30) Measurable Tasks
+                            taskType = obj.optString("taskType", "CHECKBOX"),
+                            unit = obj.optString("unit", ""),
+                            targetValue = obj.optDouble("targetValue", 1.0),
+                            targetOperator = obj.optString("targetOperator", "AT_LEAST"),
+                            dailyValuesJson = obj.optString("dailyValuesJson", "{}")
                         ))
                     }
                     database.taskDao().insertTasks(list)

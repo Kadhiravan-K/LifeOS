@@ -584,7 +584,12 @@ class TaskRepository(
             isAllDay = isAllDay,
             labels = labels,
             reminders = reminders,
-            createdAt = createdAt
+            createdAt = createdAt,
+            taskType = taskType,
+            unit = unit,
+            targetValue = targetValue,
+            targetOperator = targetOperator,
+            dailyValuesJson = dailyValuesJson
         )
     }
 
@@ -627,7 +632,12 @@ class TaskRepository(
             isPaused = isPaused,
             isQuickReminder = isQuickReminder,
             projectId = projectId,
-            createdAt = createdAt
+            createdAt = createdAt,
+            taskType = taskType,
+            unit = unit,
+            targetValue = targetValue,
+            targetOperator = targetOperator,
+            dailyValuesJson = dailyValuesJson
         )
     }
 

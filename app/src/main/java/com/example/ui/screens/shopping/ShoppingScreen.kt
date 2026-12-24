@@ -14,8 +14,11 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
@@ -71,6 +74,9 @@ fun ShoppingScreen(
     var categoryFilter by remember { mutableStateOf<ShoppingCategory?>(null) }
     var showOnlyPending by remember { mutableStateOf<Boolean?>(null) }
     var sortMode by remember { mutableStateOf(ShoppingSortMode.PRIORITY) }
+    var searchQuery by remember { mutableStateOf("") }
+    var quickAddText by remember { mutableStateOf("") }
+    var showClearPurchasedDialog by remember { mutableStateOf(false) }
 
     var showListDialog by remember { mutableStateOf(false) }
     var editingList by remember { mutableStateOf<ShoppingListEntity?>(null) }
@@ -78,9 +84,24 @@ fun ShoppingScreen(
     var editingItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
     var partialPurchaseItem by remember { mutableStateOf<ShoppingItemEntity?>(null) }
 
-    val displayedItems = remember(items, priorityFilter, categoryFilter, showOnlyPending, sortMode) {
-        ShoppingCalculator.filterAndSort(items, priorityFilter, categoryFilter, showOnlyPending, sortMode)
+    val displayedItems = remember(items, priorityFilter, categoryFilter, showOnlyPending, sortMode, searchQuery) {
+        val base = ShoppingCalculator.filterAndSort(items, priorityFilter, categoryFilter, showOnlyPending, sortMode)
+        val q = searchQuery.trim()
+        if (q.isBlank()) base
+        else base.filter {
+            it.name.contains(q, ignoreCase = true) ||
+                it.store.contains(q, ignoreCase = true) ||
+                it.notes.contains(q, ignoreCase = true) ||
+                ShoppingCalculator.formatCategory(it).contains(q, ignoreCase = true)
+        }
     }
+    val categoryTotals = remember(items) {
+        items.groupBy { ShoppingCategory.fromString(it.category) }
+            .mapValues { (_, list) -> list.sumOf { ShoppingCalculator.estimatedLineTotal(it) } }
+            .filterValues { it > 0.0 }
+            .entries.sortedByDescending { it.value }
+    }
+    val hasActiveFilters = priorityFilter != null || categoryFilter != null || showOnlyPending != null || searchQuery.isNotBlank()
     val summary = remember(items, activeList) {
         ShoppingCalculator.calculateSummary(items, activeList?.budgetLimit)
     }
@@ -230,6 +251,109 @@ fun ShoppingScreen(
                                 color = if (summary.isOverBudget) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                    if (categoryTotals.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            categoryTotals.forEach { (cat, total) ->
+                                AssistChip(
+                                    onClick = { categoryFilter = if (categoryFilter == cat) null else cat },
+                                    label = { Text("${cat.emoji} $currency${formatMoney(total)}", fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            // Quick Add Item row
+            if (activeList != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = quickAddText,
+                        onValueChange = { quickAddText = it },
+                        placeholder = { Text("Quick add item…") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f).testTag("shopping_quick_add_input")
+                    )
+                    FilledTonalIconButton(
+                        enabled = quickAddText.isNotBlank(),
+                        onClick = {
+                            val name = quickAddText.trim()
+                            quickAddText = ""
+                            scope.launch {
+                                repository.saveShoppingItem(
+                                    ShoppingItemEntity(
+                                        profileId = profileId,
+                                        listId = activeList.id,
+                                        name = name
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("shopping_quick_add_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Quick add item")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+            }
+
+            // Live search + Clear Purchased action
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search items, store, category…") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f).testTag("shopping_search_input")
+                )
+                if (summary.purchasedItems > 0) {
+                    IconButton(onClick = { showClearPurchasedDialog = true }) {
+                        Icon(
+                            Icons.Filled.DeleteSweep,
+                            contentDescription = "Clear purchased items",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+
+            if (hasActiveFilters) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = {
+                        priorityFilter = null
+                        categoryFilter = null
+                        showOnlyPending = null
+                        searchQuery = ""
+                    }) {
+                        Text("Clear Filters", fontSize = 12.sp)
                     }
                 }
             }
@@ -386,6 +510,28 @@ fun ShoppingScreen(
             }
         )
     }
+
+    if (showClearPurchasedDialog) {
+        val purchasedIds = items.filter { it.isPurchased }.map { it.id }
+        AlertDialog(
+            onDismissRequest = { showClearPurchasedDialog = false },
+            title = { Text("Clear Purchased Items?") },
+            text = { Text("Remove ${purchasedIds.size} purchased item(s) from this list? Pending items will be kept.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        purchasedIds.forEach { repository.deleteShoppingItem(it) }
+                        showClearPurchasedDialog = false
+                    }
+                }) {
+                    Text("Clear", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearPurchasedDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 }
 
 @Composable
@@ -460,10 +606,20 @@ private fun ShoppingItemCard(
                         fontWeight = FontWeight.Bold
                     )
                     if (actTotal > 0.0) {
+                        val diff = actTotal - estTotal
+                        val diffText = when {
+                            diff > 0.01 -> " (+$currency${formatMoney(diff)})"
+                            diff < -0.01 -> " (-$currency${formatMoney(-diff)})"
+                            else -> ""
+                        }
                         Text(
-                            text = "Paid $currency${formatMoney(actTotal)}",
+                            text = "Paid $currency${formatMoney(actTotal)}$diffText",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = when {
+                                diff > 0.01 -> MaterialTheme.colorScheme.error
+                                diff < -0.01 -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.secondary
+                            }
                         )
                     }
                 }

@@ -354,6 +354,20 @@ fun SettingsScreen(
             )
             return
         }
+        SettingsSubpage.GIVE_GET -> {
+            com.example.ui.screens.giveget.GiveGetScreen(
+                viewModel = viewModel,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
+        SettingsSubpage.SHIFTS -> {
+            com.example.ui.screens.shifts.ShiftPlannerScreen(
+                viewModel = viewModel,
+                onNavigateBack = { currentSubpage = SettingsSubpage.HUB }
+            )
+            return
+        }
         else -> {}
     }
 

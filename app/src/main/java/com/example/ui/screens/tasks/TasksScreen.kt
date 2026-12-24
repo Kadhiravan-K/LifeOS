@@ -775,46 +775,7 @@ fun TasksScreen(
                         items(displayedTasks, key = { it.id }) { task ->
                             val isSelected = uiState.selectedTaskIds.contains(task.id)
 
-                            TaskCard(
-                                task = task,
-                                onToggleComplete = { viewModel.toggleTask(task.id, uiState.selectedDateIso) },
-                                onToggleSubtask = { subtaskId -> viewModel.toggleSubtask(task.id, subtaskId) },
-                                onEdit = {
-                                    taskToEdit = task
-                                    showAdvancedEditorSheet = true
-                                },
-                                onDelete = { viewModel.deleteTask(task.id) },
-                                onDuplicate = { viewModel.duplicateTask(task.id) },
-                                onArchive = { viewModel.setTaskArchived(task.id, !task.isArchived) },
-                                onReschedule = { taskToReschedule = task },
-                                onSkip = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
-                                    { viewModel.skipOccurrence(task.id, uiState.selectedDateIso) }
-                                } else null,
-                                onPauseToggle = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
-                                    { viewModel.setTaskPaused(task.id, !task.isPaused) }
-                                } else null,
-                                onViewHistory = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
-                                    { historyTask = task }
-                                } else null,
-                                isSelectionMode = uiState.isSelectionMode,
-                                isSelected = isSelected,
-                                onSelectToggle = { viewModel.toggleTaskSelection(task.id) }
-                            )
-                        }
-                    } else {
-                        groupedTasks.forEach { (groupTitle, groupItems) ->
-                            item(key = "group_header_$groupTitle") {
-                                Text(
-                                    text = "$groupTitle (${groupItems.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
-                                )
-                            }
-                            items(groupItems, key = { "${groupTitle}_${it.id}" }) { task ->
-                                val isSelected = uiState.selectedTaskIds.contains(task.id)
-
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 TaskCard(
                                     task = task,
                                     onToggleComplete = { viewModel.toggleTask(task.id, uiState.selectedDateIso) },
@@ -840,6 +801,59 @@ fun TasksScreen(
                                     isSelected = isSelected,
                                     onSelectToggle = { viewModel.toggleTaskSelection(task.id) }
                                 )
+                                MeasurableTaskCardFooter(
+                                    task = task,
+                                    dateIso = uiState.selectedDateIso,
+                                    v402Repository = v402Repository
+                                )
+                            }
+                        }
+                    } else {
+                        groupedTasks.forEach { (groupTitle, groupItems) ->
+                            item(key = "group_header_$groupTitle") {
+                                Text(
+                                    text = "$groupTitle (${groupItems.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 6.dp, bottom = 2.dp)
+                                )
+                            }
+                            items(groupItems, key = { "${groupTitle}_${it.id}" }) { task ->
+                                val isSelected = uiState.selectedTaskIds.contains(task.id)
+
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    TaskCard(
+                                        task = task,
+                                        onToggleComplete = { viewModel.toggleTask(task.id, uiState.selectedDateIso) },
+                                        onToggleSubtask = { subtaskId -> viewModel.toggleSubtask(task.id, subtaskId) },
+                                        onEdit = {
+                                            taskToEdit = task
+                                            showAdvancedEditorSheet = true
+                                        },
+                                        onDelete = { viewModel.deleteTask(task.id) },
+                                        onDuplicate = { viewModel.duplicateTask(task.id) },
+                                        onArchive = { viewModel.setTaskArchived(task.id, !task.isArchived) },
+                                        onReschedule = { taskToReschedule = task },
+                                        onSkip = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                            { viewModel.skipOccurrence(task.id, uiState.selectedDateIso) }
+                                        } else null,
+                                        onPauseToggle = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                            { viewModel.setTaskPaused(task.id, !task.isPaused) }
+                                        } else null,
+                                        onViewHistory = if (task.recurrenceType != com.example.domain.model.RecurrenceType.NONE) {
+                                            { historyTask = task }
+                                        } else null,
+                                        isSelectionMode = uiState.isSelectionMode,
+                                        isSelected = isSelected,
+                                        onSelectToggle = { viewModel.toggleTaskSelection(task.id) }
+                                    )
+                                    MeasurableTaskCardFooter(
+                                        task = task,
+                                        dateIso = uiState.selectedDateIso,
+                                        v402Repository = v402Repository
+                                    )
+                                }
                             }
                         }
                     }

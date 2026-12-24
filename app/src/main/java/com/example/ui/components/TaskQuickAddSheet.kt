@@ -131,6 +131,14 @@ fun TaskQuickAddSheet(
     var selectedLabelIds by remember { mutableStateOf<Set<Long>>(initialTask?.labels?.map { it.id }?.toSet() ?: emptySet()) }
     var isReminderEnabled by remember { mutableStateOf(initialTask?.isReminderEnabled ?: false) }
     var isQuickReminder by remember { mutableStateOf(initialTask?.isQuickReminder ?: false) }
+    // Measurable task state (CHECKBOX = classic yes/no, MEASURABLE = value + custom unit)
+    var taskType by remember { mutableStateOf(initialTask?.taskType ?: "CHECKBOX") }
+    var targetValueText by remember {
+        val initial = initialTask?.targetValue ?: 1.0
+        mutableStateOf(if (initial % 1.0 == 0.0) initial.toLong().toString() else initial.toString())
+    }
+    var unitText by remember { mutableStateOf(initialTask?.unit ?: "") }
+    var targetOperator by remember { mutableStateOf(initialTask?.targetOperator ?: "AT_LEAST") }
     var isMedicineEnabled by remember { mutableStateOf(false) }
     var medicationDraft by remember { mutableStateOf<com.example.domain.medication.MedicationItem?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -167,7 +175,11 @@ fun TaskQuickAddSheet(
                 labels = selectedLabels,
                 isReminderEnabled = isReminderEnabled,
                 isQuickReminder = isQuickReminder,
-                reminders = reminders
+                reminders = reminders,
+                taskType = taskType,
+                unit = if (taskType == "MEASURABLE") unitText.trim() else "",
+                targetValue = if (taskType == "MEASURABLE") (targetValueText.trim().toDoubleOrNull()?.coerceAtLeast(0.01) ?: 1.0) else 1.0,
+                targetOperator = if (taskType == "MEASURABLE") targetOperator else "AT_LEAST"
             ),
             recurrenceConfig
         )
@@ -533,6 +545,83 @@ fun TaskQuickAddSheet(
                         selectedLabelIds = selectedLabelIds - removedId
                     }
                 )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Task Type: Checkbox (Yes/No) vs Measurable (Value + Custom Unit)
+            Text(
+                text = "Task Type",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = taskType == "CHECKBOX",
+                    onClick = { taskType = "CHECKBOX" },
+                    label = { Text("☑ Checkbox") }
+                )
+                FilterChip(
+                    selected = taskType == "MEASURABLE",
+                    onClick = { taskType = "MEASURABLE" },
+                    label = { Text("📏 Value & Unit") }
+                )
+            }
+            if (taskType == "MEASURABLE") {
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = targetValueText,
+                        onValueChange = { targetValueText = it },
+                        label = { Text("Target") },
+                        singleLine = true,
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = unitText,
+                        onValueChange = { unitText = it },
+                        label = { Text("Unit (ml, qty…)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("ml", "L", "qty", "pages", "mins", "hrs", "km", "glasses", "reps").forEach { preset ->
+                        FilterChip(
+                            selected = unitText.equals(preset, ignoreCase = true),
+                            onClick = { unitText = preset },
+                            label = { Text(preset, fontSize = 11.sp) }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        "AT_LEAST" to "≥ At least",
+                        "AT_MOST" to "≤ At most",
+                        "EXACT" to "= Exact"
+                    ).forEach { (opKey, opLabel) ->
+                        FilterChip(
+                            selected = targetOperator == opKey,
+                            onClick = { targetOperator = opKey },
+                            label = { Text(opLabel, fontSize = 11.sp) }
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(10.dp))

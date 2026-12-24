@@ -466,7 +466,7 @@ internal fun SettingsHubView(
                         SettingsNavigationCard(
                             icon = Icons.Default.Schedule,
                             title = "Mobile Recharge & Sleep Trackers",
-                            subtitle = "Validity countdowns and manual overnight sleep logs",
+                            subtitle = "Validity countdowns, manual logs & optional screen-time sleep detection",
                             onClick = { onNavigateToSubpage(SettingsSubpage.RECHARGE_SLEEP) }
                         )
                     }
@@ -475,6 +475,18 @@ internal fun SettingsHubView(
                         title = "Obsession Mode",
                         subtitle = "Focused objectives, non-negotiables, milestones & recovery guard",
                         onClick = { onNavigateToSubpage(SettingsSubpage.OBSESSION) }
+                    )
+                    SettingsNavigationCard(
+                        icon = Icons.Default.Description,
+                        title = "Give & Get Ledger",
+                        subtitle = "Track lent/borrowed items & money with contacts and balances",
+                        onClick = { onNavigateToSubpage(SettingsSubpage.GIVE_GET) }
+                    )
+                    SettingsNavigationCard(
+                        icon = Icons.Default.CalendarMonth,
+                        title = "Shift Planner",
+                        subtitle = "Day/night shifts, weekly rotations, overrides & coverage",
+                        onClick = { onNavigateToSubpage(SettingsSubpage.SHIFTS) }
                     )
                 }
             }

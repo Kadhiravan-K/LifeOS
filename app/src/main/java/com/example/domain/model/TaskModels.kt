@@ -246,5 +246,11 @@ data class TaskItem(
     val projectColorId: String? = null,
     val labels: List<LabelItem> = emptyList(),
     val reminders: List<TaskReminderItem> = emptyList(),
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    // Measurable Task fields (CHECKBOX = classic yes/no, MEASURABLE = numeric value + custom unit)
+    val taskType: String = "CHECKBOX",
+    val unit: String = "",
+    val targetValue: Double = 1.0,
+    val targetOperator: String = "AT_LEAST",
+    val dailyValuesJson: String = "{}"
 )
