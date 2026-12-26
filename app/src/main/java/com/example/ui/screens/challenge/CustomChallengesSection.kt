@@ -157,6 +157,7 @@ fun CustomChallengesSection(
                                 )
                             }
                             rules.forEachIndexed { idx, rule ->
+                                val parsed = remember(rule) { com.example.domain.intelligence.CrossModuleAutoCredit.parseRuleWithMvd(rule) }
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(
                                         checked = idx in doneTodayIndices,
@@ -168,7 +169,16 @@ fun CustomChallengesSection(
                                             }
                                         }
                                     )
-                                    Text(rule, style = MaterialTheme.typography.bodySmall)
+                                    Column {
+                                        Text(parsed.fullRule, style = MaterialTheme.typography.bodySmall)
+                                        parsed.mvdFloor?.let { floor ->
+                                            Text(
+                                                "MVD floor: $floor",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

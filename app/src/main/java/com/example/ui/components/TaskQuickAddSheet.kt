@@ -290,6 +290,24 @@ fun TaskQuickAddSheet(
                 )
             }
 
+            // Live Quick-Capture Omnibox destination chip (deterministic, zero-AI)
+            val parsedCapture = remember(title) { com.example.domain.intelligence.QuickCaptureGrammar.parse(title) }
+            if (parsedCapture !is com.example.domain.intelligence.QuickCaptureIntent.Task) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+                ) {
+                    Text(
+                        text = "${parsedCapture.emoji} Detected: ${parsedCapture.destinationLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
             // Requirement #5: Responsive horizontal strip of offline suggested emojis
             if (!isEmojiManuallySelected && suggestedEmojis.isNotEmpty()) {
                 EmojiSuggestionRow(

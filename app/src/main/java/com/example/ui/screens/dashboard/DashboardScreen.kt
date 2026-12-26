@@ -273,6 +273,16 @@ fun DashboardScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        // --- Compact Daily Pulse (Daily Mode, Outflows & Personal Science) ---
+        run {
+            val pulseProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
+            IntelligenceDashboardPulse(
+                profileId = pulseProfileId,
+                overdueTasksCount = uiState.overdueTasks.size
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
         // --- Compact Obsession Mode Widget ---
         if (onNavigateToObsession != null) {
             val obsProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
