@@ -974,6 +974,11 @@ private fun GiveGetEditDialog(
                             val updatedStatus = when {
                                 isGift -> "GIFTED"
                                 initialTransaction == null || initialTransaction.status == "GIFTED" -> "PENDING"
+                                isMoney && amount > 0.0 -> when {
+                                    initialTransaction.returnedAmount >= amount - 0.001 -> "RETURNED"
+                                    initialTransaction.returnedAmount > 0.0 -> "PARTIALLY_RETURNED"
+                                    else -> "PENDING"
+                                }
                                 else -> initialTransaction.status
                             }
                             val safeReturnDate = if (isGift) null else expectedReturnDateIso.trim().ifBlank { null }

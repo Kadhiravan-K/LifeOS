@@ -690,10 +690,13 @@ private fun CircularClockDialSleepSelector(
                             },
                             onDrag = { change, _ ->
                                 val next = pointToOffset(change.position, sizePx)
+                                val totalMax = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES
                                 if (draggingBed) {
-                                    onRangeChange(next.coerceAtMost(wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                                    val maxBed = (wakeOffsetMinutes - 15).coerceAtLeast(0)
+                                    onRangeChange(next.coerceIn(0, maxBed), wakeOffsetMinutes)
                                 } else {
-                                    onRangeChange(bedOffsetMinutes, next.coerceAtLeast(bedOffsetMinutes + 15))
+                                    val minWake = (bedOffsetMinutes + 15).coerceAtMost(totalMax)
+                                    onRangeChange(bedOffsetMinutes, next.coerceIn(minWake, totalMax))
                                 }
                             }
                         )
@@ -919,7 +922,8 @@ private fun SplitZoomSleepSelector(
         Slider(
             value = bedOffsetMinutes.toFloat().coerceIn(bedWinStart.toFloat(), bedWinEnd.toFloat()),
             onValueChange = { v ->
-                val snapped = ((v.roundToInt() / 5) * 5).coerceIn(0, wakeOffsetMinutes - 15)
+                val maxBed = (wakeOffsetMinutes - 15).coerceAtLeast(0)
+                val snapped = ((v.roundToInt() / 5) * 5).coerceIn(0, maxBed)
                 onRangeChange(snapped, wakeOffsetMinutes)
             },
             valueRange = bedWinStart.toFloat()..bedWinEnd.toFloat()
@@ -934,7 +938,8 @@ private fun SplitZoomSleepSelector(
         Slider(
             value = wakeOffsetMinutes.toFloat().coerceIn(wakeWinStart.toFloat(), wakeWinEnd.toFloat()),
             onValueChange = { v ->
-                val snapped = ((v.roundToInt() / 5) * 5).coerceIn(bedOffsetMinutes + 15, total)
+                val minWake = (bedOffsetMinutes + 15).coerceAtMost(total)
+                val snapped = ((v.roundToInt() / 5) * 5).coerceIn(minWake, total)
                 onRangeChange(bedOffsetMinutes, snapped)
             },
             valueRange = wakeWinStart.toFloat()..wakeWinEnd.toFloat()

@@ -214,9 +214,12 @@ fun RecordBreakerSection(
                     else -> null
                 }
                 if (fatalMsg != null || !latestVoiceActive || voiceRetryCount >= 3) {
+                    val wasActive = latestVoiceActive
                     voiceRetryJob?.cancel()
                     voiceActive = false
-                    statusFeedback = fatalMsg ?: "Voice paused — tap mic to resume."
+                    if (wasActive || fatalMsg != null) {
+                        statusFeedback = fatalMsg ?: "Voice paused — tap mic to resume."
+                    }
                     return
                 }
                 voiceRetryCount += 1
@@ -394,6 +397,7 @@ fun RecordBreakerSection(
                                     selected = voiceActive,
                                     onClick = {
                                         if (voiceActive) {
+                                            voiceRetryJob?.cancel()
                                             voiceActive = false
                                             runCatching { recognizer?.stopListening() }
                                             statusFeedback = "Voice off"
@@ -438,6 +442,7 @@ fun RecordBreakerSection(
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         if (selectedId == target.id) {
+                            voiceRetryJob?.cancel()
                             voiceActive = false
                             runCatching { recognizer?.cancel() }
                             cmdReset()

@@ -10,10 +10,10 @@
 
 ## Security Model & Threat Assessment
 
-**LifeOS is architected as an offline-only application.**
-- There are no internet sockets, HTTP clients, web views, or network listeners.
-- No network traffic can be sent or received because the `android.permission.INTERNET` permission is completely omitted from the `AndroidManifest.xml`.
-- Attack vectors related to remote code execution, server-side data leaks, man-in-the-middle (MITM) attacks, and insecure network transports are not present.
+**LifeOS is architected as an offline-first, local-first application.**
+- Core productivity features operate completely locally without remote servers, cloud sync, analytics, or advertising SDKs.
+- The app itself does not declare standalone telemetry or cloud-sync endpoints. However, library dependencies (**Google Play Billing** and **Jetpack WorkManager**) merge `INTERNET`, `ACCESS_NETWORK_STATE`, and `BILLING` into the final APK solely for Play Store subscription management, and the optional **MCP Bridge** connects only when a user explicitly configures a local/LAN or HTTPS endpoint.
+- Optional permissions (`PACKAGE_USAGE_STATS` for on-device sleep inactivity estimates and `RECORD_AUDIO` for Record Breaker voice commands) remain opt-in and user-initiated. See [PRIVACY.md](PRIVACY.md) for full details.
 
 ## Profile Security Architecture & Credential Protection
 

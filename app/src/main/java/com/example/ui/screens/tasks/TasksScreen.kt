@@ -693,6 +693,7 @@ fun TasksScreen(
             val displayedTasks = remember(
                 uiState.filteredTasks,
                 uiState.allTasks,
+                uiState.projects,
                 uiState.selectedDateIso,
                 uiState.searchQuery,
                 v402ToolbarActive,
