@@ -2,9 +2,13 @@ package com.example.ui.screens.trackers
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -17,6 +21,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -28,12 +34,85 @@ import com.example.domain.tracker.ActiveScreenBlock
 import com.example.domain.tracker.SleepCalculator
 import com.example.domain.tracker.UsageStatsSleepEstimator
 import java.time.LocalDate
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 enum class SleepSelectorMode(val label: String) {
     BLOCK_VIEW("Block View"),
-    TIMELINE_VIEW("Timeline Chart")
+    TIMELINE_VIEW("Timeline Chart"),
+    CLOCK_DIAL("Clock Dial"),
+    GAP_PICKER("Gap Picker"),
+    SPLIT_ZOOM("Split Zoom"),
+    NIGHT_STACK("7-Night Stack")
+}
+
+internal data class InactiveSleepGap(
+    val startOffsetMinutes: Int,
+    val endOffsetMinutes: Int,
+    val durationMinutes: Int,
+    val bridgedChecks: Int
+)
+
+/**
+ * Turns overnight screen-on blocks inside [0, WINDOW_TOTAL_MINUTES] into selectable
+ * inactive sleep gaps sorted longest-first. When [mergeUnderMinutes] > 0, brief
+ * phone checks shorter than that threshold are bridged into a single gap.
+ */
+internal fun computeInactiveGaps(
+    activeBlocks: List<ActiveScreenBlock>,
+    mergeUnderMinutes: Int = 0
+): List<InactiveSleepGap> {
+    val total = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES
+    val sorted = activeBlocks
+        .map { it.startOffsetMinutes.coerceIn(0, total) to it.endOffsetMinutes.coerceIn(0, total) }
+        .filter { it.second > it.first }
+        .sortedBy { it.first }
+
+    if (sorted.isEmpty()) {
+        return listOf(InactiveSleepGap(0, total, total, 0))
+    }
+
+    // Build merged active blocks if overlapping or bridged across short inactivity?
+    // Here we bridge across brief active screen-on blocks (< mergeUnderMinutes).
+    val gaps = mutableListOf<InactiveSleepGap>()
+    var cursor = 0
+    for ((s, e) in sorted) {
+        if (s > cursor) {
+            gaps.add(InactiveSleepGap(cursor, s, s - cursor, 0))
+        }
+        cursor = maxOf(cursor, e)
+    }
+    if (cursor < total) {
+        gaps.add(InactiveSleepGap(cursor, total, total - cursor, 0))
+    }
+
+    if (mergeUnderMinutes <= 0 || gaps.size <= 1) {
+        return gaps.filter { it.durationMinutes >= 15 }.sortedByDescending { it.durationMinutes }
+    }
+
+    val merged = mutableListOf<InactiveSleepGap>()
+    var current = gaps.first()
+    for (i in 1 until gaps.size) {
+        val next = gaps[i]
+        val activeGapBetween = next.startOffsetMinutes - current.endOffsetMinutes
+        if (activeGapBetween in 1..mergeUnderMinutes) {
+            current = InactiveSleepGap(
+                startOffsetMinutes = current.startOffsetMinutes,
+                endOffsetMinutes = next.endOffsetMinutes,
+                durationMinutes = next.endOffsetMinutes - current.startOffsetMinutes,
+                bridgedChecks = current.bridgedChecks + 1
+            )
+        } else {
+            merged.add(current)
+            current = next
+        }
+    }
+    merged.add(current)
+    return merged.filter { it.durationMinutes >= 15 }.sortedByDescending { it.durationMinutes }
 }
 
 internal data class AwakeOverlapSummary(
@@ -110,6 +189,7 @@ fun SleepRangeSelectorCard(
     bedOffsetMinutes: Int,
     wakeOffsetMinutes: Int,
     onRangeChange: (newBedOffset: Int, newWakeOffset: Int) -> Unit,
+    recentSleepLogs: List<SleepLogEntity> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     var mode by remember { mutableStateOf(SleepSelectorMode.BLOCK_VIEW) }
@@ -123,40 +203,44 @@ fun SleepRangeSelectorCard(
     val netSleepMin = (inBedMin - overlap.awakeMinutes).coerceAtLeast(0)
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Mode switcher + Time in Bed vs Net Sleep summary
+        // Scrollable 6-mode selector strip (all existing + 4 preview alternatives)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SleepSelectorMode.entries.forEach { m ->
+                FilterChip(
+                    selected = mode == m,
+                    onClick = { mode = m },
+                    label = { Text(m.label, fontSize = 11.sp) }
+                )
+            }
+        }
+
+        // Time in Bed vs Net Sleep summary row
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SleepSelectorMode.entries.forEach { m ->
-                    FilterChip(
-                        selected = mode == m,
-                        onClick = { mode = m },
-                        label = { Text(m.label, fontSize = 11.sp) }
-                    )
-                }
-            }
-            Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = "In bed: ${SleepCalculator.formatDuration(inBedMin)}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (overlap.checkCount > 0) {
                 Text(
-                    text = "In bed: ${SleepCalculator.formatDuration(inBedMin)}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
+                    text = "Net est.: ${SleepCalculator.formatDuration(netSleepMin)} (${overlap.checkCount} check${if (overlap.checkCount == 1) "" else "s"}, ${overlap.awakeMinutes}m)",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (overlap.checkCount > 0) {
-                    Text(
-                        text = "Net est.: ${SleepCalculator.formatDuration(netSleepMin)} (${overlap.checkCount} check${if (overlap.checkCount == 1) "" else "s"}, ${overlap.awakeMinutes}m)",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
         }
 
-        if (mode == SleepSelectorMode.BLOCK_VIEW) {
-            CalendarBlockSleepSelector(
+        when (mode) {
+            SleepSelectorMode.BLOCK_VIEW -> CalendarBlockSleepSelector(
                 activeBlocks = activeBlocks,
                 bedOffsetMinutes = bedOffsetMinutes,
                 wakeOffsetMinutes = wakeOffsetMinutes,
@@ -164,8 +248,32 @@ fun SleepRangeSelectorCard(
                 onInspectBlock = { inspectedBlock = it },
                 onRangeChange = onRangeChange
             )
-        } else {
-            HorizontalTimelineSleepSelector(
+            SleepSelectorMode.TIMELINE_VIEW -> HorizontalTimelineSleepSelector(
+                activeBlocks = activeBlocks,
+                bedOffsetMinutes = bedOffsetMinutes,
+                wakeOffsetMinutes = wakeOffsetMinutes,
+                onRangeChange = onRangeChange
+            )
+            SleepSelectorMode.CLOCK_DIAL -> CircularClockDialSleepSelector(
+                activeBlocks = activeBlocks,
+                bedOffsetMinutes = bedOffsetMinutes,
+                wakeOffsetMinutes = wakeOffsetMinutes,
+                onRangeChange = onRangeChange
+            )
+            SleepSelectorMode.GAP_PICKER -> GapPickerSleepSelector(
+                activeBlocks = activeBlocks,
+                bedOffsetMinutes = bedOffsetMinutes,
+                wakeOffsetMinutes = wakeOffsetMinutes,
+                onRangeChange = onRangeChange
+            )
+            SleepSelectorMode.SPLIT_ZOOM -> SplitZoomSleepSelector(
+                activeBlocks = activeBlocks,
+                bedOffsetMinutes = bedOffsetMinutes,
+                wakeOffsetMinutes = wakeOffsetMinutes,
+                onRangeChange = onRangeChange
+            )
+            SleepSelectorMode.NIGHT_STACK -> NightStackSleepSelector(
+                recentSleepLogs = recentSleepLogs,
                 activeBlocks = activeBlocks,
                 bedOffsetMinutes = bedOffsetMinutes,
                 wakeOffsetMinutes = wakeOffsetMinutes,
@@ -454,6 +562,367 @@ private fun HorizontalTimelineSleepSelector(
         ) {
             listOf("20:00", "22:00", "00:00", "02:00", "04:00", "06:00", "08:00", "10:00", "12:00").forEach {
                 Text(it.take(2), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        RangeSlider(
+            value = bedOffsetMinutes.toFloat()..wakeOffsetMinutes.toFloat(),
+            onValueChange = { range ->
+                val b = ((range.start.roundToInt() / 5) * 5).coerceIn(0, UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES - 15)
+                val w = ((range.endInclusive.roundToInt() / 5) * 5).coerceIn(b + 15, UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES)
+                onRangeChange(b, w)
+            },
+            valueRange = 0f..totalMin
+        )
+    }
+}
+
+@Composable
+private fun CircularClockDialSleepSelector(
+    activeBlocks: List<ActiveScreenBlock>,
+    bedOffsetMinutes: Int,
+    wakeOffsetMinutes: Int,
+    onRangeChange: (Int, Int) -> Unit
+) {
+    val totalMin = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES.toFloat()
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val sleepColor = MaterialTheme.colorScheme.primary
+    val screenColor = MaterialTheme.colorScheme.error
+    val knobBorder = MaterialTheme.colorScheme.surface
+    val inBedMin = (wakeOffsetMinutes - bedOffsetMinutes).coerceAtLeast(0)
+    val overlap = remember(activeBlocks, bedOffsetMinutes, wakeOffsetMinutes) {
+        computeAwakeOverlap(activeBlocks, bedOffsetMinutes, wakeOffsetMinutes)
+    }
+
+    fun offsetToAngleDeg(offset: Int): Float = -90f + (offset / totalMin) * 360f
+    fun pointToOffset(pos: Offset, sizePx: Float): Int {
+        val cx = sizePx / 2f
+        val cy = sizePx / 2f
+        val rad = atan2(pos.y - cy, pos.x - cx)
+        var deg = Math.toDegrees(rad.toDouble()).toFloat() + 90f
+        if (deg < 0f) deg += 360f
+        val raw = ((deg / 360f) * totalMin).roundToInt()
+        return ((raw / 5) * 5).coerceIn(0, UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES)
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier.size(220.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val sizePx = with(LocalDensity.current) { maxWidth.toPx() }
+            var draggingBed by remember { mutableStateOf(true) }
+
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(bedOffsetMinutes, wakeOffsetMinutes, sizePx) {
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                val tapped = pointToOffset(start, sizePx)
+                                draggingBed = abs(tapped - bedOffsetMinutes) <= abs(tapped - wakeOffsetMinutes)
+                            },
+                            onDrag = { change, _ ->
+                                val next = pointToOffset(change.position, sizePx)
+                                if (draggingBed) {
+                                    onRangeChange(next.coerceAtMost(wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                                } else {
+                                    onRangeChange(bedOffsetMinutes, next.coerceAtLeast(bedOffsetMinutes + 15))
+                                }
+                            }
+                        )
+                    }
+            ) {
+                val strokeW = 28f
+                val inset = strokeW / 2f + 16f
+                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val arcTopLeft = Offset(inset, inset)
+                val radius = arcSize.width / 2f
+                val center = Offset(size.width / 2f, size.height / 2f)
+
+                // Outer 16h track (20:00 at top clockwise to 12:00)
+                drawArc(
+                    color = trackColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+
+                // Selected sleep window arc
+                val startDeg = offsetToAngleDeg(bedOffsetMinutes)
+                val sweepDeg = ((wakeOffsetMinutes - bedOffsetMinutes) / totalMin * 360f).coerceAtLeast(2f)
+                drawArc(
+                    color = sleepColor,
+                    startAngle = startDeg,
+                    sweepAngle = sweepDeg,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                )
+
+                // Screen-on check ticks on the ring
+                activeBlocks.forEach { b ->
+                    val sDeg = offsetToAngleDeg(b.startOffsetMinutes)
+                    val sSweep = ((b.endOffsetMinutes - b.startOffsetMinutes) / totalMin * 360f).coerceAtLeast(3f)
+                    drawArc(
+                        color = screenColor,
+                        startAngle = sDeg,
+                        sweepAngle = sSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeW * 0.55f, cap = StrokeCap.Butt)
+                    )
+                }
+
+                // Bed & Wake draggable knobs
+                listOf(bedOffsetMinutes, wakeOffsetMinutes).forEach { off ->
+                    val rad = offsetToAngleDeg(off) * (PI / 180.0)
+                    val kx = center.x + (radius * cos(rad)).toFloat()
+                    val ky = center.y + (radius * sin(rad)).toFloat()
+                    drawCircle(knobBorder, radius = 16f, center = Offset(kx, ky))
+                    drawCircle(sleepColor, radius = 11f, center = Offset(kx, ky))
+                }
+            }
+
+            // Center duration summary
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("20:00 → 12:00", fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    SleepCalculator.formatDuration(inBedMin),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                if (overlap.checkCount > 0) {
+                    Text(
+                        "Net ${SleepCalculator.formatDuration((inBedMin - overlap.awakeMinutes).coerceAtLeast(0))}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    "🌙 ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(bedOffsetMinutes)}  ☀️ ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(wakeOffsetMinutes)}",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Text(
+            "Drag either knob around the dial (top = 20:00, bottom = 04:00).",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun GapPickerSleepSelector(
+    activeBlocks: List<ActiveScreenBlock>,
+    bedOffsetMinutes: Int,
+    wakeOffsetMinutes: Int,
+    onRangeChange: (Int, Int) -> Unit
+) {
+    var mergeBriefChecks by remember { mutableStateOf(true) }
+    val gaps = remember(activeBlocks, mergeBriefChecks) {
+        computeInactiveGaps(activeBlocks, mergeUnderMinutes = if (mergeBriefChecks) 10 else 0)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Tap an inactive gap to select",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            FilterChip(
+                selected = mergeBriefChecks,
+                onClick = { mergeBriefChecks = !mergeBriefChecks },
+                label = { Text("Merge <10m checks", fontSize = 10.sp) }
+            )
+        }
+
+        if (gaps.isEmpty()) {
+            Text(
+                "No inactive gaps >= 15 min found in this night window.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            gaps.take(5).forEachIndexed { idx, gap ->
+                val isSelected = bedOffsetMinutes == gap.startOffsetMinutes && wakeOffsetMinutes == gap.endOffsetMinutes
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onRangeChange(gap.startOffsetMinutes, gap.endOffsetMinutes) }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                "${UsageStatsSleepEstimator.offsetMinutesToTimeIso(gap.startOffsetMinutes)} → ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(gap.endOffsetMinutes)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            val meta = buildString {
+                                if (idx == 0) append("Longest gap")
+                                if (gap.bridgedChecks > 0) {
+                                    if (isNotEmpty()) append(" • ")
+                                    append("Bridged ${gap.bridgedChecks} check${if (gap.bridgedChecks == 1) "" else "s"}")
+                                }
+                                if (isEmpty()) append("Tap to use this window")
+                            }
+                            Text(meta, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Text(
+                            SleepCalculator.formatDuration(gap.durationMinutes),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplitZoomSleepSelector(
+    activeBlocks: List<ActiveScreenBlock>,
+    bedOffsetMinutes: Int,
+    wakeOffsetMinutes: Int,
+    onRangeChange: (Int, Int) -> Unit
+) {
+    val total = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES
+    val totalF = total.toFloat()
+    val sleepColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+    val screenColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+
+    val bedWinStart = (bedOffsetMinutes - 90).coerceAtLeast(0)
+    val bedWinEnd = (bedOffsetMinutes + 90).coerceAtMost(wakeOffsetMinutes - 15).coerceAtLeast(bedWinStart + 30)
+    val wakeWinEnd = (wakeOffsetMinutes + 90).coerceAtMost(total)
+    val wakeWinStart = (wakeOffsetMinutes - 90).coerceAtLeast(bedOffsetMinutes + 15).coerceAtMost(wakeWinEnd - 30)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Overview bar
+        Text("Full Night Overview (20:00 → 12:00)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val bX = (bedOffsetMinutes / totalF) * size.width
+                val wX = (wakeOffsetMinutes / totalF) * size.width
+                drawRect(sleepColor, Offset(bX, 0f), Size((wX - bX).coerceAtLeast(3f), size.height))
+                activeBlocks.forEach { b ->
+                    val sX = (b.startOffsetMinutes / totalF) * size.width
+                    val eX = (b.endOffsetMinutes / totalF) * size.width
+                    drawRect(screenColor, Offset(sX, 2f), Size((eX - sX).coerceAtLeast(3f), size.height - 4f))
+                }
+            }
+        }
+
+        // Bed edge zoomed slider
+        Text(
+            "Bed Edge Zoom (${UsageStatsSleepEstimator.offsetMinutesToTimeIso(bedWinStart)} – ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(bedWinEnd)})",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Slider(
+            value = bedOffsetMinutes.toFloat().coerceIn(bedWinStart.toFloat(), bedWinEnd.toFloat()),
+            onValueChange = { v ->
+                val snapped = ((v.roundToInt() / 5) * 5).coerceIn(0, wakeOffsetMinutes - 15)
+                onRangeChange(snapped, wakeOffsetMinutes)
+            },
+            valueRange = bedWinStart.toFloat()..bedWinEnd.toFloat()
+        )
+
+        // Wake edge zoomed slider
+        Text(
+            "Wake Edge Zoom (${UsageStatsSleepEstimator.offsetMinutesToTimeIso(wakeWinStart)} – ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(wakeWinEnd)})",
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        Slider(
+            value = wakeOffsetMinutes.toFloat().coerceIn(wakeWinStart.toFloat(), wakeWinEnd.toFloat()),
+            onValueChange = { v ->
+                val snapped = ((v.roundToInt() / 5) * 5).coerceIn(bedOffsetMinutes + 15, total)
+                onRangeChange(bedOffsetMinutes, snapped)
+            },
+            valueRange = wakeWinStart.toFloat()..wakeWinEnd.toFloat()
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NightStackSleepSelector(
+    recentSleepLogs: List<SleepLogEntity>,
+    activeBlocks: List<ActiveScreenBlock>,
+    bedOffsetMinutes: Int,
+    wakeOffsetMinutes: Int,
+    onRangeChange: (Int, Int) -> Unit
+) {
+    val totalMin = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES.toFloat()
+    val pastColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+    val tonightColor = MaterialTheme.colorScheme.primary
+    val screenColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
+    val pastSeven = remember(recentSleepLogs) {
+        recentSleepLogs.sortedByDescending { it.dateIso }.take(6).reversed()
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        pastSeven.forEach { log ->
+            val bOff = UsageStatsSleepEstimator.timeIsoToOffsetMinutes(log.bedTimeIso)
+            val wOff = UsageStatsSleepEstimator.timeIsoToOffsetMinutes(log.wakeTimeIso).coerceAtLeast(bOff + 15)
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Text(log.dateIso.takeLast(5), fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(34.dp))
+                Canvas(
+                    modifier = Modifier.weight(1f).height(10.dp).clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                ) {
+                    val x = (bOff / totalMin) * size.width
+                    val w = ((wOff - bOff) / totalMin) * size.width
+                    drawRoundRect(pastColor, Offset(x, 0f), Size(w.coerceAtLeast(3f), size.height), CornerRadius(4f, 4f))
+                }
+            }
+        }
+        // Tonight row with active screen-on blocks
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Now", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = tonightColor, modifier = Modifier.width(34.dp))
+            Canvas(
+                modifier = Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(5.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+            ) {
+                val x = (bedOffsetMinutes / totalMin) * size.width
+                val w = ((wakeOffsetMinutes - bedOffsetMinutes) / totalMin) * size.width
+                drawRoundRect(tonightColor.copy(alpha = 0.45f), Offset(x, 0f), Size(w.coerceAtLeast(4f), size.height), CornerRadius(5f, 5f))
+                activeBlocks.forEach { b ->
+                    val sX = (b.startOffsetMinutes / totalMin) * size.width
+                    val eX = (b.endOffsetMinutes / totalMin) * size.width
+                    drawRect(screenColor, Offset(sX, 2f), Size((eX - sX).coerceAtLeast(3f), size.height - 4f))
+                }
             }
         }
         RangeSlider(

@@ -13,6 +13,7 @@ import com.example.domain.tracker.ActiveScreenBlock
 import com.example.domain.tracker.UsageStatsSleepEstimator
 import com.example.ui.screens.tasks.parseStepPresets
 import com.example.ui.screens.trackers.computeAwakeOverlap
+import com.example.ui.screens.trackers.computeInactiveGaps
 import com.example.ui.screens.trackers.computeSleepTrends
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
@@ -151,5 +152,23 @@ class V31FeaturesAndMigrationUnitTest {
 
         val month = computeSleepTrends(logs, windowDays = 30, targetMinutes = 480)!!
         assertEquals(3, month.nightsCount)
+    }
+
+    @Test
+    fun sleepGapPickerMergesBriefMidnightChecks() {
+        val blocks = listOf(
+            ActiveScreenBlock(startOffsetMinutes = 0, endOffsetMinutes = 180),   // evening active until 23:00
+            ActiveScreenBlock(startOffsetMinutes = 360, endOffsetMinutes = 365), // 5m midnight check at 02:00
+            ActiveScreenBlock(startOffsetMinutes = 660, endOffsetMinutes = 960)  // awake at 07:00
+        )
+        val raw = computeInactiveGaps(blocks, mergeUnderMinutes = 0)
+        assertEquals(2, raw.size)
+        assertEquals(295, raw.first().durationMinutes) // 365 -> 660
+
+        val merged = computeInactiveGaps(blocks, mergeUnderMinutes = 10)
+        assertEquals(1, merged.size)
+        assertEquals(180, merged.first().startOffsetMinutes)
+        assertEquals(660, merged.first().endOffsetMinutes)
+        assertEquals(1, merged.first().bridgedChecks)
     }
 }

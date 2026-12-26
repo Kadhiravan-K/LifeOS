@@ -319,6 +319,7 @@ fun RechargeAndSleepScreen(
                                                     activeBlocks = est.activeBlocks,
                                                     bedOffsetMinutes = adjBedOff,
                                                     wakeOffsetMinutes = adjWakeOff,
+                                                    recentSleepLogs = sleepLogs,
                                                     onRangeChange = { b, w ->
                                                         adjBedOff = b
                                                         adjWakeOff = w
