@@ -7,9 +7,14 @@ import com.example.data.backup.DataExportImportManager
 import com.example.data.local.AppDatabase
 import com.example.data.local.entities.CustomChallengeEntity
 import com.example.data.local.entities.RecordBreakerEntity
+import com.example.data.local.entities.SleepLogEntity
 import com.example.data.local.entities.TaskEntity
+import com.example.domain.tracker.ActiveScreenBlock
 import com.example.domain.tracker.UsageStatsSleepEstimator
 import com.example.ui.screens.tasks.parseStepPresets
+import com.example.ui.screens.trackers.computeAwakeOverlap
+import com.example.ui.screens.trackers.computeSleepTrends
+import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -117,5 +122,34 @@ class V31FeaturesAndMigrationUnitTest {
         val wakeOffset = UsageStatsSleepEstimator.timeIsoToOffsetMinutes("07:15")
         assertEquals(675, wakeOffset)
         assertEquals("07:15", UsageStatsSleepEstimator.offsetMinutesToTimeIso(wakeOffset))
+    }
+
+    @Test
+    fun sleepAwakeOverlapCalculatesNetMinutesAndChecks() {
+        val blocks = listOf(
+            ActiveScreenBlock(startOffsetMinutes = 100, endOffsetMinutes = 120), // outside [200, 600]
+            ActiveScreenBlock(startOffsetMinutes = 250, endOffsetMinutes = 262), // 12m inside
+            ActiveScreenBlock(startOffsetMinutes = 590, endOffsetMinutes = 620)  // 10m clipped overlap
+        )
+        val overlap = computeAwakeOverlap(blocks, bedOffsetMinutes = 200, wakeOffsetMinutes = 600)
+        assertEquals(22, overlap.awakeMinutes)
+        assertEquals(2, overlap.checkCount)
+    }
+
+    @Test
+    fun sleepTrendsComputesWindowSummary() {
+        val today = LocalDate.now()
+        val logs = listOf(
+            SleepLogEntity(profileId = 1L, dateIso = today.toString(), bedTimeIso = "23:00", wakeTimeIso = "07:00", durationMinutes = 480),
+            SleepLogEntity(profileId = 1L, dateIso = today.minusDays(1).toString(), bedTimeIso = "00:00", wakeTimeIso = "07:00", durationMinutes = 420),
+            SleepLogEntity(profileId = 1L, dateIso = today.minusDays(12).toString(), bedTimeIso = "22:00", wakeTimeIso = "06:00", durationMinutes = 480)
+        )
+        val week = computeSleepTrends(logs, windowDays = 7, targetMinutes = 480)!!
+        assertEquals(2, week.nightsCount)
+        assertEquals(450, week.avgDurationMin)
+        assertEquals(-30, week.deltaVsTargetMin)
+
+        val month = computeSleepTrends(logs, windowDays = 30, targetMinutes = 480)!!
+        assertEquals(3, month.nightsCount)
     }
 }

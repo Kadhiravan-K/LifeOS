@@ -358,14 +358,8 @@ fun RechargeAndSleepScreen(
                     }
 
                     if (sleepLogs.isNotEmpty()) {
-                        val avg = sleepLogs.map { it.durationMinutes }.average().toInt()
                         item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Row(modifier = Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text("Average Duration (${sleepLogs.size} nights)", fontWeight = FontWeight.SemiBold)
-                                    Text(SleepCalculator.formatDuration(avg), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
+                            SleepTrendsCard(sleepLogs = sleepLogs)
                         }
                     }
 
@@ -385,7 +379,27 @@ fun RechargeAndSleepScreen(
                                     Text("${log.dateIso} • ${SleepCalculator.formatDuration(log.durationMinutes)}", fontWeight = FontWeight.Bold)
                                     Text("${log.bedTimeIso} → ${log.wakeTimeIso} • Quality: ${SleepCalculator.qualityLabel(log.qualityRating)} (${log.qualityRating}/5)", style = MaterialTheme.typography.bodySmall)
                                     val src = runCatching { SleepDataSource.valueOf(log.source) }.getOrDefault(SleepDataSource.MANUAL)
-                                    Text(src.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                                    val badgeBg = when (src) {
+                                        SleepDataSource.MANUAL -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.primaryContainer
+                                    }
+                                    val badgeFg = when (src) {
+                                        SleepDataSource.MANUAL -> MaterialTheme.colorScheme.onSecondaryContainer
+                                        else -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = badgeBg
+                                    ) {
+                                        Text(
+                                            src.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = badgeFg,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
                                     if (log.notes.isNotBlank()) Text(log.notes, style = MaterialTheme.typography.bodySmall)
                                 }
                                 IconButton(onClick = {
