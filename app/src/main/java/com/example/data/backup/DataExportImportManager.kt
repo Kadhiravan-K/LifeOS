@@ -82,7 +82,7 @@ import java.util.Locale
  * LifeOS Backup & Restore System (Format v2).
  *
  * Provides complete, verifiable, transactional export and REPLACE_ALL restore
- * covering all 62 Room database entities (schema v28).
+ * covering all 64 Room database entities (schema v31).
  */
 object DataExportImportManager {
 
@@ -138,7 +138,7 @@ object DataExportImportManager {
     )
 
     /**
-     * Canonical list of all 62 Room v29 entity dataset keys for deterministic checksumming.
+     * Canonical list of all 64 Room v31 entity dataset keys for deterministic checksumming.
      */
     val ALL_ENTITY_KEYS: List<String> = (ALL_40_ENTITY_KEYS + listOf(
         "generated_productivity_reports",

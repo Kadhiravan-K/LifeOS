@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Obsession Mode (Room v28, `MIGRATION_27_28`, `28.json`):** Added profile-isolated `obsession_profiles`, `obsession_commitments` (unique links to canonical `Task`/`Habit` records — zero duplication), `obsession_milestones`, and nullable `focus_sessions.obsessionId`. Implemented `ObsessionEngine` (transparent real-data progress, focus deduplication, deterministic trend/deadline insights, Recovery & Balance Guard), `ObsessionRepository` (transactional primary switching, pause/resume day accounting, idempotent XP/coin rewards via `XpEventEntity`), `ObsessionScreen`, and compact `ObsessionDashboardWidget` on `DashboardScreen`. Wired into `NavigationItem.OBSESSION`, `MainScreen`, `SettingsRegistry`, `SettingsScreen`, and Settings Hub.
-- **Consent-Gated Sleep Inactivity Estimator (`UsageStatsSleepEstimator.kt`):** Added optional local `UsageStatsManager` inactivity gap helper (unit-tested; `PACKAGE_USAGE_STATS` is intentionally NOT declared in `AndroidManifest.xml` until an explicit in-app consent flow is wired). Always returns an unconfirmed estimate requiring user review/confirmation before saving to `sleep_logs`.
+- **Consent-Gated Sleep Inactivity Estimator (`UsageStatsSleepEstimator.kt`):** Added optional local `UsageStatsManager` inactivity gap helper (unit-tested; `PACKAGE_USAGE_STATS` was initially omitted in v4.0.2 and later added in Room v31 once the explicit in-app consent flow was wired in `RechargeAndSleepScreen`). Always returns an unconfirmed estimate requiring user review/confirmation before saving to `sleep_logs`.
 - **Room v27 Schema & Safe Migration (`MIGRATION_26_27`):** Non-destructively extended `tasks`, `habits`, and `gamification_profile` and added 8 new profile-isolated tables (`saved_task_filters`, `shopping_lists`, `shopping_items`, `focus_sessions`, `streak_freeze_transactions`, `mobile_recharges`, `sleep_logs`, `calculator_history`), exporting schema `27.json`.
 - **Habits Enhancement (`HabitV402Models.kt`, `HabitV402Controls.kt`):** Added `BINARY`, `NEGATIVE`, and `MEASURABLE` habit types, target operators (`AT_LEAST`, `AT_MOST`, `EXACT`), daily progress calculation, frequency rules (`DAILY`, `X_PER_WEEK`, `SELECTED_DAYS`, `EVERY_X_DAYS`), and skip/pause streak preservation — embedded directly into `HabitsScreen`.
 - **Task Management Enhancement (`TaskFilterEngine.kt`, `TaskV402Toolbar.kt`):** Added `parentTaskId` nested subtask support, `manualOrderIndex`, Smart Lists (`TODAY`, `TOMORROW`, `UPCOMING_7_DAYS`, `OVERDUE`, `NO_DATE`, `COMPLETED`), AND/OR multi-condition filter builder with saved/pinned filters (`SavedTaskFilterEntity`), sorting, grouping, and Eisenhower Matrix shortcut — embedded directly into `TasksScreen`.
@@ -40,18 +40,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Obsession Mode — Record Breaker (`V31Entities.kt`, `RecordBreakerSection.kt`, `ObsessionScreen.kt`):** Added `record_breakers` table and precision sports stopwatch (name, emoji, optional Task/Habit/Challenge link, Start/Pause/Lap/Save PR/Reset) with optional on-device Android `SpeechRecognizer` voice commands (`RECORD_AUDIO` disclosed in `PRIVACY.md` and `LegalDocuments.kt`).
 - **Backup & Restore v31 (64 Entities):** Added `custom_challenges`, `record_breakers`, and `tasks.customStepPresets` to `DataExportImportManager` (`DATABASE_VERSION = 31`, `ALL_ENTITY_KEYS.size = 64`).
 
-### Verification
+### Verification (Room v31 Latest)
 - `testDebugUnitTest`: **104 suites, 830 tests, 0 failures, 0 errors, 0 skipped** (including `V31FeaturesAndMigrationUnitTest`).
 - `compileDebugAndroidTestKotlin`: **PASS**
 - `lintDebug`: **0 errors, 82 warnings** (43 filtered by baseline)
 - `lintRelease`: **0 errors, 80 warnings** (40 filtered by baseline)
 - `assembleDebug`: **PASS** (`30,677,992` bytes, SHA-256 `FE46D977ECE660A59780E2725812E062481DFA4A5CDE2FC21A539D63D17C58F6`)
 - `assembleRelease`: **PASS** (`6,011,064` bytes, SHA-256 `FA2C5230EC3CB529CFF0FE90935B8D5BD7EC0942486140DAD355ADDFDFAD81E2`)
-- Physical-device QA: **NOT RUN** (no device/emulator attached).
-- `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `83` warnings, `40` baseline-filtered — `66` stale baseline entries).
-- `assembleDebug`: `31,477,488` bytes (`SHA-256: 012A9C52BF1AC242D96705CB552554CA8705C01DF27D89F79E38F99B9B876D03`).
-- `assembleRelease` (R8): `5,937,324` bytes (`SHA-256: 7F175E52FAC4EA261AACD15F4A6A6C93B36C642E33FF84670AFBEAB5211CF5EC`).
-- Physical-device / instrumentation QA: **NOT RUN** (0 attached devices; `adb` unavailable in shell `PATH`).
+- Physical-device / instrumentation QA: **NOT RUN** (no device/emulator attached).
 
 ---
 
