@@ -293,6 +293,8 @@ class LifeRepository(
             shiftDao.deleteAllAssignmentsForProfile(id)
             giveGetDao.deleteAllTransactionsForProfile(id)
             challengeDao.deleteChallengeForProfile(id)
+            database.customChallengeDao().deleteAllForProfile(id)
+            database.recordBreakerDao().deleteAllForProfile(id)
             waterLogDao.deleteAllWaterLogsForProfile(id)
             gamificationDao.deleteProfileForId(id)
         }
@@ -1048,6 +1050,69 @@ class LifeRepository(
     suspend fun insertHabit(habit: HabitItem): Long {
         val effectiveProfileId = if (habit.profileId > 0) habit.profileId else getActiveProfileId()
         return habitDao.insertHabit(habit.copy(profileId = effectiveProfileId).toEntity())
+    }
+
+    /**
+     * Atomically creates or updates a habit together with its optional v4.0.2 rules
+     * inside one repository call (eliminates the race condition and duplicate-title overwrite).
+     */
+    suspend fun saveHabitWithConfig(
+        id: Long,
+        title: String,
+        emoji: String,
+        description: String,
+        reminderTime: String?,
+        colorHex: Long,
+        habitType: String? = null,
+        unit: String? = null,
+        targetValue: Double? = null,
+        targetOperator: String? = null,
+        frequencyType: String? = null,
+        frequencyCount: Int? = null,
+        frequencyDays: String? = null
+    ): Long {
+        val effectiveProfileId = getActiveProfileId()
+        if (id == 0L) {
+            val entity = HabitItem(
+                id = 0L,
+                profileId = effectiveProfileId,
+                title = title,
+                emoji = emoji,
+                description = description,
+                reminderTime = reminderTime,
+                colorHex = colorHex
+            ).toEntity().copy(
+                habitType = habitType ?: "BINARY",
+                unit = unit ?: "",
+                targetValue = targetValue ?: 1.0,
+                targetOperator = targetOperator ?: "AT_LEAST",
+                frequencyType = frequencyType ?: "DAILY",
+                frequencyCount = frequencyCount ?: 1,
+                frequencyDays = frequencyDays ?: ""
+            )
+            return habitDao.insertHabit(entity)
+        } else {
+            val existing = habitDao.getHabitById(id)
+            if (existing != null) {
+                habitDao.updateHabit(
+                    existing.copy(
+                        title = title,
+                        emoji = emoji,
+                        description = description,
+                        reminderTime = reminderTime,
+                        colorHex = colorHex,
+                        habitType = habitType ?: existing.habitType,
+                        unit = unit ?: existing.unit,
+                        targetValue = targetValue ?: existing.targetValue,
+                        targetOperator = targetOperator ?: existing.targetOperator,
+                        frequencyType = frequencyType ?: existing.frequencyType,
+                        frequencyCount = frequencyCount ?: existing.frequencyCount,
+                        frequencyDays = frequencyDays ?: existing.frequencyDays
+                    )
+                )
+            }
+            return id
+        }
     }
 
     suspend fun updateHabit(habit: HabitItem) {

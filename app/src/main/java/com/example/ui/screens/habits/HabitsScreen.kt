@@ -304,40 +304,14 @@ fun HabitsScreen(
             },
             onSaveV402Config = { cfg -> pendingV402Config = cfg },
             onSave = { title, emoji, description, reminderTime ->
-                val cfg = pendingV402Config
-                val editId = editingHabit?.id ?: 0L
                 viewModel.saveHabit(
-                    id = editId,
+                    id = editingHabit?.id ?: 0L,
                     title = title,
                     emoji = emoji,
                     description = description,
-                    reminderTime = reminderTime
+                    reminderTime = reminderTime,
+                    v402Config = pendingV402Config
                 )
-                if (cfg != null) {
-                    scope.launch {
-                        // Brief settle so newly inserted habit row exists before applying v4.0.2 rules
-                        val targetEntity = if (editId != 0L) {
-                            database.habitDao().getHabitById(editId)
-                        } else {
-                            database.habitDao().getHabitsForProfile(activeProfileId)
-                                .firstOrNull { list -> list.any { it.title == title.trim() } }
-                                ?.lastOrNull { it.title == title.trim() }
-                        }
-                        if (targetEntity != null) {
-                            database.habitDao().updateHabit(
-                                targetEntity.copy(
-                                    habitType = cfg.habitType,
-                                    unit = cfg.unit,
-                                    targetValue = cfg.targetValue,
-                                    targetOperator = cfg.targetOperator,
-                                    frequencyType = cfg.frequencyType,
-                                    frequencyCount = cfg.frequencyCount,
-                                    frequencyDays = cfg.frequencyDays
-                                )
-                            )
-                        }
-                    }
-                }
                 showHabitModal = false
                 editingHabit = null
             }

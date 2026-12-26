@@ -535,15 +535,18 @@ fun MainScreen(
 
     // Create Habit Modal
     if (showCreateHabitModal) {
+        var pendingV402Config by remember { mutableStateOf<com.example.ui.components.HabitEditV402Config?>(null) }
         HabitEditModal(
             initialHabit = null,
             onDismiss = { showCreateHabitModal = false },
+            onSaveV402Config = { cfg -> pendingV402Config = cfg },
             onSave = { title, emoji, description, reminderTime ->
                 viewModel.saveHabit(
                     title = title,
                     emoji = emoji,
                     description = description,
-                    reminderTime = reminderTime
+                    reminderTime = reminderTime,
+                    v402Config = pendingV402Config
                 )
                 showCreateHabitModal = false
             }

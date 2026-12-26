@@ -130,13 +130,17 @@ fun MeasurableTaskCardFooter(
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    val parsed = input.trim().toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                    scope.launch {
-                        v402Repository.recordTaskValue(task.id, dateIso, parsed)
-                        showValueDialog = false
+                val parsed = input.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+                Button(
+                    enabled = parsed != null,
+                    onClick = {
+                        val safe = parsed ?: return@Button
+                        scope.launch {
+                            v402Repository.recordTaskValue(task.id, dateIso, safe)
+                            showValueDialog = false
+                        }
                     }
-                }) { Text("Save") }
+                ) { Text("Save") }
             },
             dismissButton = {
                 TextButton(onClick = { showValueDialog = false }) { Text("Cancel") }

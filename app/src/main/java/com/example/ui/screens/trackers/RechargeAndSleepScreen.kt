@@ -287,10 +287,10 @@ fun RechargeAndSleepScreen(
                                     }
 
                                     sleepEstimate?.let { est ->
-                                        var adjBedOff by remember(est) {
+                                        var adjBedOff by androidx.compose.runtime.saveable.rememberSaveable(est) {
                                             mutableIntStateOf(UsageStatsSleepEstimator.timeIsoToOffsetMinutes(est.estimatedBedTimeIso))
                                         }
-                                        var adjWakeOff by remember(est) {
+                                        var adjWakeOff by androidx.compose.runtime.saveable.rememberSaveable(est) {
                                             mutableIntStateOf(UsageStatsSleepEstimator.timeIsoToOffsetMinutes(est.estimatedWakeTimeIso).coerceAtLeast(adjBedOff + 15))
                                         }
                                         Surface(
@@ -496,8 +496,18 @@ fun RechargeAndSleepScreen(
             else -> SleepDataSource.MANUAL.name
         }
 
+        var saveError by remember { mutableStateOf<String?>(null) }
+        val isDateValid = runCatching { LocalDate.parse(dateIso.trim()) }.isSuccess
+        val isBedValid = runCatching { java.time.LocalTime.parse(bedTime.trim()) }.isSuccess
+        val isWakeValid = runCatching { java.time.LocalTime.parse(wakeTime.trim()) }.isSuccess
+        val canSaveSleep = isDateValid && isBedValid && isWakeValid
+
         AlertDialog(
-            onDismissRequest = { showSleepDialog = false },
+            onDismissRequest = {
+                showSleepDialog = false
+                prefillEstimate = null
+                editingSleepLog = null
+            },
             title = {
                 Text(
                     when {
@@ -516,10 +526,38 @@ fun RechargeAndSleepScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    OutlinedTextField(value = dateIso, onValueChange = { dateIso = it }, label = { Text("Wake Date (YYYY-MM-DD)") }, singleLine = true)
+                    OutlinedTextField(
+                        value = dateIso,
+                        onValueChange = { dateIso = it; saveError = null },
+                        label = { Text("Wake Date (YYYY-MM-DD)") },
+                        isError = dateIso.isNotBlank() && !isDateValid,
+                        singleLine = true
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(value = bedTime, onValueChange = { bedTime = it }, label = { Text("Bed (HH:mm)") }, modifier = Modifier.weight(1f))
-                        OutlinedTextField(value = wakeTime, onValueChange = { wakeTime = it }, label = { Text("Wake (HH:mm)") }, modifier = Modifier.weight(1f))
+                        OutlinedTextField(
+                            value = bedTime,
+                            onValueChange = { bedTime = it; saveError = null },
+                            label = { Text("Bed (HH:mm)") },
+                            isError = bedTime.isNotBlank() && !isBedValid,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = wakeTime,
+                            onValueChange = { wakeTime = it; saveError = null },
+                            label = { Text("Wake (HH:mm)") },
+                            isError = wakeTime.isNotBlank() && !isWakeValid,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (!canSaveSleep) {
+                        Text(
+                            "Enter valid YYYY-MM-DD date and HH:mm times (24-hour).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    saveError?.let { err ->
+                        Text(err, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                     }
                     Text("Calculated: ${SleepCalculator.formatDuration(SleepCalculator.calculateDurationMinutes(bedTime, wakeTime))}", fontWeight = FontWeight.SemiBold)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -532,32 +570,37 @@ fun RechargeAndSleepScreen(
             },
             confirmButton = {
                 Button(
+                    enabled = canSaveSleep,
                     onClick = {
                         scope.launch {
-                            repository.saveSleepLog(
-                                (existing ?: SleepLogEntity(
-                                    profileId = profileId,
-                                    dateIso = dateIso.trim(),
-                                    bedTimeIso = bedTime.trim(),
-                                    wakeTimeIso = wakeTime.trim(),
-                                    durationMinutes = SleepCalculator.calculateDurationMinutes(bedTime.trim(), wakeTime.trim())
-                                )).copy(
-                                    dateIso = dateIso.trim(),
-                                    bedTimeIso = bedTime.trim(),
-                                    wakeTimeIso = wakeTime.trim(),
-                                    durationMinutes = SleepCalculator.calculateDurationMinutes(bedTime.trim(), wakeTime.trim()),
-                                    qualityRating = quality,
-                                    notes = notes.trim(),
-                                    source = sourceName,
-                                    isEstimateConfirmed = true
+                            try {
+                                repository.saveSleepLog(
+                                    (existing ?: SleepLogEntity(
+                                        profileId = profileId,
+                                        dateIso = dateIso.trim(),
+                                        bedTimeIso = bedTime.trim(),
+                                        wakeTimeIso = wakeTime.trim(),
+                                        durationMinutes = SleepCalculator.calculateDurationMinutes(bedTime.trim(), wakeTime.trim())
+                                    )).copy(
+                                        dateIso = dateIso.trim(),
+                                        bedTimeIso = bedTime.trim(),
+                                        wakeTimeIso = wakeTime.trim(),
+                                        durationMinutes = SleepCalculator.calculateDurationMinutes(bedTime.trim(), wakeTime.trim()),
+                                        qualityRating = quality,
+                                        notes = notes.trim(),
+                                        source = sourceName,
+                                        isEstimateConfirmed = true
+                                    )
                                 )
-                            )
-                            if (est != null) {
-                                sleepEstimate = null
-                                prefillEstimate = null
+                                if (est != null) {
+                                    sleepEstimate = null
+                                    prefillEstimate = null
+                                }
+                                editingSleepLog = null
+                                showSleepDialog = false
+                            } catch (e: Exception) {
+                                saveError = e.message ?: "Could not save sleep log (duplicate date?)."
                             }
-                            editingSleepLog = null
-                            showSleepDialog = false
                         }
                     }
                 ) { Text(if (est != null) "Confirm & Save" else "Save") }

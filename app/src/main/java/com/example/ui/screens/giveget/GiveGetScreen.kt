@@ -66,6 +66,10 @@ fun GiveGetScreen(
     var editingTransaction by remember { mutableStateOf<GiveGetTransactionEntity?>(null) }
     var repaymentTargetTransaction by remember { mutableStateOf<GiveGetTransactionEntity?>(null) }
 
+    LaunchedEffect(activeProfileId) {
+        repaymentTargetTransaction = null
+    }
+
     val filteredTransactions = remember(allTransactions, selectedTab, searchQuery, filterStatus) {
         allTransactions.filter { tx ->
             val matchesTab = when (selectedTab) {
@@ -496,20 +500,24 @@ private fun PersonBalancesView(
     transactions: List<GiveGetTransactionEntity>,
     onPersonClick: (String) -> Unit
 ) {
-    // Strictly isolate debts from gifts!
+    // Strictly isolate debts from gifts, grouping case-insensitively by person name
     val personGroups = remember(transactions) {
-        val map = mutableMapOf<String, Pair<Double, Double>>() // Person -> (They Owe You, You Owe Them)
+        val displayNames = mutableMapOf<String, String>()
+        val map = mutableMapOf<String, Pair<Double, Double>>() // key -> (They Owe You, You Owe Them)
         transactions.forEach { tx ->
             if (tx.isMoney && !tx.isGift && tx.status != "RETURNED") {
-                val current = map.getOrDefault(tx.personName, Pair(0.0, 0.0))
+                val key = tx.personName.trim().lowercase(Locale.ROOT)
+                displayNames.putIfAbsent(key, tx.personName.trim())
+                val rem = tx.remainingAmount.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+                val current = map.getOrDefault(key, Pair(0.0, 0.0))
                 if (tx.isLent) {
-                    map[tx.personName] = Pair(current.first + tx.remainingAmount, current.second)
+                    map[key] = Pair(current.first + rem, current.second)
                 } else if (tx.isBorrowed) {
-                    map[tx.personName] = Pair(current.first, current.second + tx.remainingAmount)
+                    map[key] = Pair(current.first, current.second + rem)
                 }
             }
         }
-        map.toList()
+        map.entries.map { (key, totals) -> (displayNames[key] ?: key) to totals }
     }
 
     if (personGroups.isEmpty()) {
@@ -926,7 +934,8 @@ private fun GiveGetEditDialog(
                                         )
                                     }
                                     Switch(
-                                        checked = hasReminder,
+                                        checked = hasReminder && expectedReturnDateIso.isNotBlank(),
+                                        enabled = expectedReturnDateIso.isNotBlank(),
                                         onCheckedChange = { hasReminder = it }
                                     )
                                 }
@@ -961,8 +970,9 @@ private fun GiveGetEditDialog(
                                 return@Button
                             }
                             syncType()
-                            val amount = if (isMoney) (amountText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) else 0.0
+                            val amount = if (isMoney) (amountText.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0) else 0.0
                             val initialStatus = if (isGift) "GIFTED" else "PENDING"
+                            val safeReturnDate = if (isGift) null else expectedReturnDateIso.trim().ifBlank { null }
                             val tx = (initialTransaction ?: GiveGetTransactionEntity(
                                 profileId = profileId,
                                 type = type,
@@ -974,8 +984,8 @@ private fun GiveGetEditDialog(
                                 amount = amount,
                                 itemDescription = itemDescription.trim(),
                                 dateIso = dateIso.trim(),
-                                expectedReturnDateIso = if (isGift) null else expectedReturnDateIso.trim().ifBlank { null },
-                                hasReminder = if (isGift) false else hasReminder,
+                                expectedReturnDateIso = safeReturnDate,
+                                hasReminder = if (isGift || safeReturnDate == null) false else hasReminder,
                                 notes = notes.trim(),
                                 status = initialTransaction?.status ?: initialStatus,
                                 updatedAt = System.currentTimeMillis()
@@ -1003,6 +1013,9 @@ private fun GiveGetRepaymentDialog(
     onConfirmRepayment: (Double) -> Unit
 ) {
     var amountText by remember { mutableStateOf(transaction.remainingAmount.toString()) }
+    val parsedAmount = amountText.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
+    val remaining = transaction.remainingAmount.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
+    val isValidAmount = parsedAmount != null && parsedAmount > 0.0 && parsedAmount <= remaining + 0.001
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1010,15 +1023,19 @@ private fun GiveGetRepaymentDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Person: ${transaction.personName}")
-                Text("Total Debt: $${String.format(Locale.US, "%.2f", transaction.amount)}")
-                Text("Already Repaid: $${String.format(Locale.US, "%.2f", transaction.returnedAmount)}")
-                Text("Remaining: $${String.format(Locale.US, "%.2f", transaction.remainingAmount)}", fontWeight = FontWeight.Bold)
+                Text("Total Debt: ${String.format(Locale.US, "%.2f", transaction.amount)}")
+                Text("Already Repaid: ${String.format(Locale.US, "%.2f", transaction.returnedAmount)}")
+                Text("Remaining: ${String.format(Locale.US, "%.2f", remaining)}", fontWeight = FontWeight.Bold)
 
                 Spacer(modifier = Modifier.height(6.dp))
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { amountText = it },
-                    label = { Text("Repayment Amount ($)") },
+                    label = { Text("Repayment Amount") },
+                    isError = amountText.isNotBlank() && !isValidAmount,
+                    supportingText = if (amountText.isNotBlank() && !isValidAmount) {
+                        { Text("Enter an amount between 0.01 and ${String.format(Locale.US, "%.2f", remaining)}") }
+                    } else null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     modifier = Modifier.fillMaxWidth().testTag("repayment_amount_input"),
                     singleLine = true
@@ -1027,11 +1044,10 @@ private fun GiveGetRepaymentDialog(
         },
         confirmButton = {
             Button(
+                enabled = isValidAmount,
                 onClick = {
-                    val amount = amountText.toDoubleOrNull() ?: 0.0
-                    if (amount > 0.0) {
-                        onConfirmRepayment(amount)
-                    }
+                    val amount = parsedAmount ?: return@Button
+                    onConfirmRepayment(amount.coerceAtMost(remaining))
                 },
                 modifier = Modifier.testTag("confirm_repayment_button")
             ) {

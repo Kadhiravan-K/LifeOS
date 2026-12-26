@@ -45,9 +45,16 @@ fun CustomChallengesSection(
         dao.getChallengesForProfileFlow(profileId)
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    val todayIso = remember { DateUtils.todayString() }
+    var todayIso by remember { mutableStateOf(DateUtils.todayString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            todayIso = DateUtils.todayString()
+        }
+    }
     var selectedId by remember(profileId) { mutableStateOf<Long?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
+    var pendingDeleteChallenge by remember { mutableStateOf<CustomChallengeEntity?>(null) }
 
     LaunchedEffect(challenges) {
         if (challenges.isNotEmpty() && challenges.none { it.id == selectedId }) {
@@ -101,7 +108,9 @@ fun CustomChallengesSection(
                 if (current != null) {
                     val start = runCatching { LocalDate.parse(current.startDateIso) }.getOrElse { LocalDate.now() }
                     val today = runCatching { LocalDate.parse(todayIso) }.getOrElse { LocalDate.now() }
-                    val dayNum = (ChronoUnit.DAYS.between(start, today).toInt() + 1).coerceIn(0, current.targetDays.coerceAtLeast(1))
+                    val rawDayNum = ChronoUnit.DAYS.between(start, today).toInt() + 1
+                    val isActiveToday = rawDayNum in 1..current.targetDays.coerceAtLeast(1)
+                    val dayNum = rawDayNum.coerceIn(0, current.targetDays.coerceAtLeast(1))
                     val rules = remember(current.rulesJson) { parseRules(current.rulesJson) }
                     val doneTodayIndices = remember(current.dailyLogsJson, todayIso) {
                         parseDoneIndices(current.dailyLogsJson, todayIso)
@@ -125,7 +134,7 @@ fun CustomChallengesSection(
                                     fontWeight = FontWeight.Bold
                                 )
                                 IconButton(
-                                    onClick = { scope.launch { dao.deleteChallengeById(current.id) } },
+                                    onClick = { pendingDeleteChallenge = current },
                                     modifier = Modifier.size(28.dp)
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete challenge", modifier = Modifier.size(16.dp))
@@ -140,10 +149,18 @@ fun CustomChallengesSection(
                                 progress = { progress },
                                 modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp))
                             )
+                            if (!isActiveToday) {
+                                Text(
+                                    text = if (rawDayNum < 1) "Starts on ${current.startDateIso} (not active yet)" else "Challenge period ended on ${start.plusDays((current.targetDays - 1).coerceAtLeast(0).toLong())}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary
+                                )
+                            }
                             rules.forEachIndexed { idx, rule ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Checkbox(
                                         checked = idx in doneTodayIndices,
+                                        enabled = isActiveToday,
                                         onCheckedChange = {
                                             scope.launch {
                                                 val updated = toggleDoneIndex(current.dailyLogsJson, todayIso, idx)
@@ -159,6 +176,27 @@ fun CustomChallengesSection(
                 }
             }
         }
+    }
+
+    if (pendingDeleteChallenge != null) {
+        val target = pendingDeleteChallenge!!
+        AlertDialog(
+            onDismissRequest = { pendingDeleteChallenge = null },
+            title = { Text("Delete Challenge?") },
+            text = { Text("Delete '${target.title}' and all its saved daily check-ins?") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        scope.launch { dao.deleteChallengeById(target.id) }
+                        pendingDeleteChallenge = null
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteChallenge = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showCreateDialog) {

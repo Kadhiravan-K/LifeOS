@@ -133,7 +133,7 @@ object UsageStatsSleepEstimator {
                         val start = screenOnStart
                         if (start != null && event.timeStamp > start) {
                             activeMs += (event.timeStamp - start)
-                            val sOff = ((start - windowStartMs) / 60_000L).toInt().coerceIn(0, WINDOW_TOTAL_MINUTES)
+                            val sOff = ((start - windowStartMs) / 60_000L).toInt().coerceIn(0, WINDOW_TOTAL_MINUTES - 1)
                             val eOff = ((event.timeStamp - windowStartMs) / 60_000L).toInt().coerceIn(sOff + 1, WINDOW_TOTAL_MINUTES)
                             blocks.add(ActiveScreenBlock(sOff, eOff))
                         }
@@ -144,7 +144,7 @@ object UsageStatsSleepEstimator {
             val finalStart = screenOnStart
             if (finalStart != null && windowEndMs > finalStart) {
                 activeMs += (windowEndMs - finalStart)
-                val sOff = ((finalStart - windowStartMs) / 60_000L).toInt().coerceIn(0, WINDOW_TOTAL_MINUTES)
+                val sOff = ((finalStart - windowStartMs) / 60_000L).toInt().coerceIn(0, WINDOW_TOTAL_MINUTES - 1)
                 val eOff = ((windowEndMs - windowStartMs) / 60_000L).toInt().coerceIn(sOff + 1, WINDOW_TOTAL_MINUTES)
                 blocks.add(ActiveScreenBlock(sOff, eOff))
             }

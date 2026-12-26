@@ -74,7 +74,7 @@ LifeOS is built with strict privacy and architectural guarantees:
 
 ### 💾 Safe Offline Backup & Restore
 - **Deterministic JSON Export & Import (v1 and v2):** Complete SHA-256 checksummed snapshot of all **64** database entities across all profiles (stored unencrypted unless protected by your storage environment).
-- **Version 28 Room SQLite Database:** Non-destructive migrations with zero destructive fallback.
+- **Version 31 Room SQLite Database:** Non-destructive migrations with zero destructive fallback.
 
 ---
 
@@ -119,7 +119,7 @@ Output APK is located at:
 
 ## 🧪 Unit Testing
 
-LifeOS includes a comprehensive JVM/Robolectric unit test suite (**815+ passing tests across 99+ test suites**) covering:
+LifeOS includes a comprehensive JVM/Robolectric unit test suite (**830+ passing tests across 104+ test suites**) covering:
 - Recurrence patterns and edge cases (leap years, month-end clamping, skipped occurrences)
 - Schedule conflict detection (sleep windows, overlapping slots, duplicate items)
 - Axial hexagonal geometry calculations and cube-coordinate rounding inverse mapping

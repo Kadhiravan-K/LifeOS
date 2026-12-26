@@ -375,22 +375,22 @@ fun TemplateBrowserDialog(
                                         isInstalled = allBundleInstalled,
                                         onInstallClick = {
                                             val templatesToInstall = bundle.templateIds.mapNotNull { TemplateCatalog.getTemplateById(it) }
-                                            var count = 0
+                                            val summaries = mutableListOf<TemplateImportSummary>()
                                             templatesToInstall.forEach { tmpl ->
-                                                onInstallTemplate(tmpl, tmpl.tasks.indices.toSet(), tmpl.habits.indices.toSet()) {
-                                                    count++
-                                                    if (count == templatesToInstall.size) {
+                                                onInstallTemplate(tmpl, tmpl.tasks.indices.toSet(), tmpl.habits.indices.toSet()) { summary ->
+                                                    summaries.add(summary)
+                                                    if (summaries.size == templatesToInstall.size) {
                                                         lastImportSummary = TemplateImportSummary(
                                                             templateId = bundle.id,
                                                             templateTitle = "${bundle.emoji} ${bundle.title} Bundle",
-                                                            tasksImported = templatesToInstall.sumOf { it.tasks.size },
-                                                            habitsImported = templatesToInstall.sumOf { it.habits.size },
-                                                            shortcutsImported = templatesToInstall.sumOf { it.shortcuts.size },
-                                                            projectsImported = templatesToInstall.sumOf { it.projects.size },
-                                                            trackersImported = templatesToInstall.sumOf { it.trackers.size },
-                                                            subscriptionsImported = templatesToInstall.sumOf { it.subscriptions.size },
-                                                            challengeConfigured = templatesToInstall.any { it.challenge != null },
-                                                            xpAwarded = bundle.bonusXp
+                                                            tasksImported = summaries.sumOf { it.tasksImported },
+                                                            habitsImported = summaries.sumOf { it.habitsImported },
+                                                            shortcutsImported = summaries.sumOf { it.shortcutsImported },
+                                                            projectsImported = summaries.sumOf { it.projectsImported },
+                                                            trackersImported = summaries.sumOf { it.trackersImported },
+                                                            subscriptionsImported = summaries.sumOf { it.subscriptionsImported },
+                                                            challengeConfigured = summaries.any { it.challengeConfigured },
+                                                            xpAwarded = summaries.sumOf { it.xpAwarded }
                                                         )
                                                     }
                                                 }

@@ -1,6 +1,6 @@
 # Privacy Policy
 
-**Effective Date:** November 2, 2026  
+**Effective Date:** December 26, 2026  
 **Application:** LifeOS (Android)  
 **Developer:** Kadhiravan  
 **Repository:** https://github.com/Kadhiravan-K/LifeOS  

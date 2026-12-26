@@ -75,20 +75,6 @@ class MainActivity : FragmentActivity() {
         val viewModelFactory = LifeViewModelFactory(application, repository, preferences)
         viewModel = ViewModelProvider(this, viewModelFactory)[LifeViewModel::class.java]
 
-        // Create local notification channels and schedule background maintenance (guarded against startup crashes with diagnostic logging)
-        try {
-            NotificationHelper.createNotificationChannels(this)
-            NotificationHelper.scheduleDailyReminder(this, 8, 0)
-        } catch (t: Throwable) {
-            android.util.Log.e("MainActivity", "Failed to initialize notification channels or daily reminders on startup", t)
-        }
-
-        try {
-            com.example.notifications.MaintenanceWorker.schedulePeriodic(this)
-        } catch (t: Throwable) {
-            android.util.Log.e("MainActivity", "Failed to schedule background maintenance worker on startup", t)
-        }
-
         setContent {
             val activeThemeDef by viewModel.activeThemeDefinition.collectAsStateWithLifecycle()
             val themeMode by viewModel.themeModeFlow.collectAsStateWithLifecycle()
@@ -115,22 +101,35 @@ class MainActivity : FragmentActivity() {
             val themeCustomization by viewModel.independentThemeCustomizationFlow.collectAsStateWithLifecycle()
             val currentThemeBgConfig by viewModel.currentThemeBackgroundConfig.collectAsStateWithLifecycle()
 
-            // Ask for notification permission only AFTER the user reviews & accepts Terms, Privacy & Permissions
+            // Initialize notifications, maintenance worker, and permission prompt ONLY after consent is granted
             LaunchedEffect(isLegalConsentComplete) {
-                if (isLegalConsentComplete == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    if (ContextCompat.checkSelfPermission(
-                            this@MainActivity,
-                            Manifest.permission.POST_NOTIFICATIONS
-                        ) != PackageManager.PERMISSION_GRANTED
-                    ) {
-                        try {
-                            androidx.core.app.ActivityCompat.requestPermissions(
+                if (isLegalConsentComplete == true) {
+                    try {
+                        NotificationHelper.createNotificationChannels(this@MainActivity)
+                        NotificationHelper.scheduleDailyReminder(this@MainActivity, 8, 0)
+                    } catch (t: Throwable) {
+                        android.util.Log.e("MainActivity", "Failed to initialize notification channels or daily reminders", t)
+                    }
+                    try {
+                        com.example.notifications.MaintenanceWorker.schedulePeriodic(this@MainActivity)
+                    } catch (t: Throwable) {
+                        android.util.Log.e("MainActivity", "Failed to schedule background maintenance worker", t)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (ContextCompat.checkSelfPermission(
                                 this@MainActivity,
-                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                                REQUEST_CODE_NOTIFICATION_PERMISSION
-                            )
-                        } catch (t: Throwable) {
-                            android.util.Log.e("MainActivity", "Failed to request notification permission", t)
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            try {
+                                androidx.core.app.ActivityCompat.requestPermissions(
+                                    this@MainActivity,
+                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                    REQUEST_CODE_NOTIFICATION_PERMISSION
+                                )
+                            } catch (t: Throwable) {
+                                android.util.Log.e("MainActivity", "Failed to request notification permission", t)
+                            }
                         }
                     }
                 }

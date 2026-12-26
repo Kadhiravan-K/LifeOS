@@ -151,12 +151,15 @@ internal data class SleepTrendsSummary(
 internal fun computeSleepTrends(
     logs: List<SleepLogEntity>,
     windowDays: Int,
-    targetMinutes: Int = 480
+    targetMinutes: Int = 480,
+    todayIso: String = LocalDate.now().toString()
 ): SleepTrendsSummary? {
     if (logs.isEmpty()) return null
-    val cutoff = LocalDate.now().minusDays(windowDays.toLong() - 1L).toString()
+    val today = runCatching { LocalDate.parse(todayIso) }.getOrElse { LocalDate.now() }
+    val cutoff = today.minusDays(windowDays.toLong() - 1L).toString()
+    val maxDate = today.toString()
     val filtered = logs
-        .filter { it.dateIso >= cutoff }
+        .filter { it.dateIso >= cutoff && it.dateIso <= maxDate }
         .sortedBy { it.dateIso }
     if (filtered.isEmpty()) return null
 
@@ -195,6 +198,9 @@ fun SleepRangeSelectorCard(
 ) {
     var mode by remember { mutableStateOf(SleepSelectorMode.BLOCK_VIEW) }
     var inspectedBlock by remember(activeBlocks) { mutableStateOf<ActiveScreenBlock?>(null) }
+    LaunchedEffect(mode) {
+        if (mode != SleepSelectorMode.BLOCK_VIEW) inspectedBlock = null
+    }
     val bedIso = UsageStatsSleepEstimator.offsetMinutesToTimeIso(bedOffsetMinutes)
     val wakeIso = UsageStatsSleepEstimator.offsetMinutesToTimeIso(wakeOffsetMinutes)
     val inBedMin = (wakeOffsetMinutes - bedOffsetMinutes).coerceAtLeast(0)
@@ -349,9 +355,11 @@ fun SleepRangeSelectorCard(
                     val pickedIso = String.format(java.util.Locale.US, "%02d:%02d", h, m)
                     val pickedOff = UsageStatsSleepEstimator.timeIsoToOffsetMinutes(pickedIso)
                     if (isBed) {
-                        onRangeChange(pickedOff.coerceIn(0, wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                        val maxBed = (wakeOffsetMinutes - 15).coerceAtLeast(0)
+                        onRangeChange(pickedOff.coerceIn(0, maxBed), wakeOffsetMinutes)
                     } else {
-                        onRangeChange(bedOffsetMinutes, pickedOff.coerceIn(bedOffsetMinutes + 15, totalMax))
+                        val minWake = (bedOffsetMinutes + 15).coerceAtMost(totalMax)
+                        onRangeChange(bedOffsetMinutes, pickedOff.coerceIn(minWake, totalMax))
                     }
                 },
                 initH,
@@ -867,9 +875,13 @@ private fun SplitZoomSleepSelector(
     val screenColor = MaterialTheme.colorScheme.error.copy(alpha = 0.85f)
 
     val bedWinStart = (bedOffsetMinutes - 90).coerceAtLeast(0)
-    val bedWinEnd = (bedOffsetMinutes + 90).coerceAtMost(wakeOffsetMinutes - 15).coerceAtLeast(bedWinStart + 30)
+    val bedWinEnd = (bedOffsetMinutes + 90)
+        .coerceAtMost((wakeOffsetMinutes - 15).coerceAtLeast(0))
+        .coerceAtLeast(bedWinStart)
     val wakeWinEnd = (wakeOffsetMinutes + 90).coerceAtMost(total)
-    val wakeWinStart = (wakeOffsetMinutes - 90).coerceAtLeast(bedOffsetMinutes + 15).coerceAtMost(wakeWinEnd - 30)
+    val wakeWinStart = (wakeOffsetMinutes - 90)
+        .coerceAtLeast((bedOffsetMinutes + 15).coerceAtMost(total))
+        .coerceAtMost(wakeWinEnd)
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Overview bar
@@ -1031,6 +1043,7 @@ fun SleepTrendsCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
+                val targetLabel = SleepCalculator.formatDuration(targetMinutes)
                 // KPI Strip
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1041,7 +1054,7 @@ fun SleepTrendsCard(
                     SleepKpiPill("Avg Wake", summary.avgWakeIso, Modifier.weight(1f))
                     val sign = if (summary.deltaVsTargetMin >= 0) "+" else "−"
                     SleepKpiPill(
-                        "vs 8h",
+                        "vs $targetLabel",
                         "$sign${SleepCalculator.formatDuration(abs(summary.deltaVsTargetMin))}",
                         Modifier.weight(1f),
                         accent = if (summary.deltaVsTargetMin >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
@@ -1079,7 +1092,7 @@ fun SleepTrendsCard(
                     }
                 }
                 Text(
-                    text = "${summary.nightsCount} logged night${if (summary.nightsCount == 1) "" else "s"} • Dashed line = 8h target",
+                    text = "${summary.nightsCount} logged night${if (summary.nightsCount == 1) "" else "s"} • Dashed line = ${SleepCalculator.formatDuration(targetMinutes)} target",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

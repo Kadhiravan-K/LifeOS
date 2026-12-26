@@ -3,12 +3,18 @@ package com.example.ui.screens.obsession
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -72,24 +78,25 @@ fun RecordBreakerSection(
         }
     }
 
-    // Stopwatch state
-    var isRunning by remember { mutableStateOf(false) }
-    var startEpochMs by remember { mutableLongStateOf(0L) }
-    var accumulatedMs by remember { mutableLongStateOf(0L) }
-    var elapsedMs by remember { mutableLongStateOf(0L) }
+    // Stopwatch state (monotonic elapsedRealtime + rememberSaveable to survive rotation & clock jumps)
+    var isRunning by rememberSaveable { mutableStateOf(false) }
+    var startElapsedMs by rememberSaveable { mutableLongStateOf(0L) }
+    var accumulatedMs by rememberSaveable { mutableLongStateOf(0L) }
+    var elapsedMs by rememberSaveable { mutableLongStateOf(0L) }
     var laps by remember { mutableStateOf<List<Long>>(emptyList()) }
     var statusFeedback by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteRecord by remember { mutableStateOf<RecordBreakerEntity?>(null) }
 
     LaunchedEffect(isRunning) {
         while (isRunning) {
-            elapsedMs = accumulatedMs + (System.currentTimeMillis() - startEpochMs)
+            elapsedMs = accumulatedMs + (SystemClock.elapsedRealtime() - startElapsedMs).coerceAtLeast(0L)
             delay(50L)
         }
     }
 
     fun cmdStart() {
         if (!isRunning) {
-            startEpochMs = System.currentTimeMillis()
+            startElapsedMs = SystemClock.elapsedRealtime()
             isRunning = true
             statusFeedback = "Running…"
         }
@@ -97,7 +104,7 @@ fun RecordBreakerSection(
 
     fun cmdPause() {
         if (isRunning) {
-            accumulatedMs += System.currentTimeMillis() - startEpochMs
+            accumulatedMs += (SystemClock.elapsedRealtime() - startElapsedMs).coerceAtLeast(0L)
             elapsedMs = accumulatedMs
             isRunning = false
             statusFeedback = "Paused at ${formatSportsClock(elapsedMs)}"
@@ -120,7 +127,7 @@ fun RecordBreakerSection(
     }
 
     fun cmdStopAndSave(current: RecordBreakerEntity) {
-        val finalMs = if (isRunning) accumulatedMs + (System.currentTimeMillis() - startEpochMs) else elapsedMs
+        val finalMs = if (isRunning) accumulatedMs + (SystemClock.elapsedRealtime() - startElapsedMs).coerceAtLeast(0L) else elapsedMs
         isRunning = false
         accumulatedMs = 0L
         elapsedMs = 0L
@@ -143,17 +150,38 @@ fun RecordBreakerSection(
         }
     }
 
-    // Voice control state (on-device SpeechRecognizer, optional RECORD_AUDIO)
+    // Voice control state (prefer on-device SpeechRecognizer API 31+ with EXTRA_PREFER_OFFLINE)
     var voiceActive by remember { mutableStateOf(false) }
+    var voiceRetryCount by remember { mutableIntStateOf(0) }
     val activeRecord = records.firstOrNull { it.id == selectedId }
+    val latestActiveRecord by rememberUpdatedState(activeRecord)
+    val latestVoiceActive by rememberUpdatedState(voiceActive)
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val recognizer = remember(context) {
-        if (SpeechRecognizer.isRecognitionAvailable(context)) {
-            runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
-        } else null
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context) ->
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }.getOrNull()
+            SpeechRecognizer.isRecognitionAvailable(context) ->
+                runCatching { SpeechRecognizer.createSpeechRecognizer(context) }.getOrNull()
+            else -> null
+        }
     }
-    DisposableEffect(recognizer) {
-        onDispose { runCatching { recognizer?.destroy() } }
+    DisposableEffect(recognizer, lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && voiceActive) {
+                voiceActive = false
+                runCatching { recognizer?.stopListening() }
+                runCatching { recognizer?.cancel() }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { recognizer?.cancel() }
+            runCatching { recognizer?.destroy() }
+        }
     }
 
     fun startListening() {
@@ -165,17 +193,32 @@ fun RecordBreakerSection(
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
         rec.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) {}
+            override fun onReadyForSpeech(params: Bundle?) { voiceRetryCount = 0 }
             override fun onBeginningOfSpeech() {}
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onError(error: Int) {
-                if (voiceActive) runCatching { rec.startListening(intent) }
+                val isFatal = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
+                    error == SpeechRecognizer.ERROR_AUDIO ||
+                    error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                if (isFatal || !latestVoiceActive || voiceRetryCount >= 3) {
+                    voiceActive = false
+                    statusFeedback = if (isFatal) "Voice stopped (device error $error)." else "Voice paused — tap mic to resume."
+                    return
+                }
+                voiceRetryCount += 1
+                scope.launch {
+                    delay(400L * voiceRetryCount)
+                    if (latestVoiceActive) runCatching { rec.startListening(intent) }
+                }
             }
             override fun onResults(results: Bundle?) {
+                voiceRetryCount = 0
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase(Locale.US) ?: ""
                 when {
@@ -183,9 +226,9 @@ fun RecordBreakerSection(
                     "pause" in spoken || "hold" in spoken -> cmdPause()
                     "lap" in spoken || "mark" in spoken -> cmdLap()
                     "reset" in spoken -> cmdReset()
-                    "stop" in spoken || "finish" in spoken -> activeRecord?.let { cmdStopAndSave(it) }
+                    "stop" in spoken || "finish" in spoken -> latestActiveRecord?.let { cmdStopAndSave(it) }
                 }
-                if (voiceActive) runCatching { rec.startListening(intent) }
+                if (latestVoiceActive) runCatching { rec.startListening(intent) }
             }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -274,7 +317,7 @@ fun RecordBreakerSection(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 IconButton(
-                                    onClick = { scope.launch { dao.deleteRecordById(rb.id) } },
+                                    onClick = { pendingDeleteRecord = rb },
                                     modifier = Modifier.size(24.dp)
                                 ) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete record", modifier = Modifier.size(16.dp))
@@ -367,6 +410,32 @@ fun RecordBreakerSection(
                 }
             }
         }
+    }
+
+    if (pendingDeleteRecord != null) {
+        val target = pendingDeleteRecord!!
+        AlertDialog(
+            onDismissRequest = { pendingDeleteRecord = null },
+            title = { Text("Delete Record Breaker?") },
+            text = { Text("Delete '${target.name}' and all its saved attempts and PR history?") },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    onClick = {
+                        if (selectedId == target.id) {
+                            voiceActive = false
+                            runCatching { recognizer?.cancel() }
+                            cmdReset()
+                        }
+                        scope.launch { dao.deleteRecordById(target.id) }
+                        pendingDeleteRecord = null
+                    }
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteRecord = null }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showCreateDialog) {

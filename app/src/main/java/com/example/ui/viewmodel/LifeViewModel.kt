@@ -2524,22 +2524,25 @@ class LifeViewModel(
         emoji: String,
         description: String,
         reminderTime: String?,
-        colorHex: Long = 0xFF3B82F6
+        colorHex: Long = 0xFF3B82F6,
+        v402Config: com.example.ui.components.HabitEditV402Config? = null
     ) {
         viewModelScope.launch {
-            val habit = HabitItem(
+            repository.saveHabitWithConfig(
                 id = id,
                 title = title,
                 emoji = emoji,
                 description = description,
                 reminderTime = reminderTime,
-                colorHex = colorHex
+                colorHex = colorHex,
+                habitType = v402Config?.habitType,
+                unit = v402Config?.unit,
+                targetValue = v402Config?.targetValue,
+                targetOperator = v402Config?.targetOperator,
+                frequencyType = v402Config?.frequencyType,
+                frequencyCount = v402Config?.frequencyCount,
+                frequencyDays = v402Config?.frequencyDays
             )
-            if (id == 0L) {
-                repository.insertHabit(habit)
-            } else {
-                repository.updateHabit(habit)
-            }
             WidgetRefreshCoordinator.notifyAllWidgetsChanged(getApplication())
         }
     }

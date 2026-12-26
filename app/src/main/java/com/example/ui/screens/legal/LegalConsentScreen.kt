@@ -425,10 +425,14 @@ fun LegalConsentScreen(
                     onClick = {
                         if (canContinue) {
                             isSubmitting = true
-                            onAcceptConsent(
-                                LegalDocuments.CURRENT_TERMS_VERSION,
-                                LegalDocuments.CURRENT_PRIVACY_VERSION
-                            )
+                            try {
+                                onAcceptConsent(
+                                    LegalDocuments.CURRENT_TERMS_VERSION,
+                                    LegalDocuments.CURRENT_PRIVACY_VERSION
+                                )
+                            } catch (_: Throwable) {
+                                isSubmitting = false
+                            }
                         }
                     },
                     enabled = canContinue,

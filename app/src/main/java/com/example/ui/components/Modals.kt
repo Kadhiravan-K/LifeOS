@@ -787,8 +787,9 @@ fun HabitEditModal(
                                 OutlinedTextField(
                                     value = customEmojiText,
                                     onValueChange = { value ->
-                                        customEmojiText = value
-                                        if (value.isNotBlank()) emoji = value.trim()
+                                        val trimmed = value.take(4)
+                                        customEmojiText = trimmed
+                                        if (trimmed.isNotBlank()) emoji = trimmed.trim()
                                     },
                                     label = { Text("Emoji") },
                                     placeholder = { Text(emoji) },
@@ -934,8 +935,8 @@ fun HabitEditModal(
                                 if (frequencyType == "X_PER_WEEK" || frequencyType == "EVERY_X_DAYS") {
                                     OutlinedTextField(
                                         value = frequencyCountText,
-                                        onValueChange = { frequencyCountText = it },
-                                        label = { Text(if (frequencyType == "X_PER_WEEK") "Times per week" else "Repeat every X days") },
+                                        onValueChange = { v -> frequencyCountText = v.filter { it.isDigit() }.take(3) },
+                                        label = { Text(if (frequencyType == "X_PER_WEEK") "Times per week (1–7)" else "Repeat every X days") },
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                         singleLine = true,
                                         modifier = Modifier.fillMaxWidth()
@@ -1024,14 +1025,19 @@ fun HabitEditModal(
                                 isTitleError = true
                                 return@Button
                             }
+                            val safeTarget = targetValueText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 } ?: 1.0
+                            val safeFreqCount = when (frequencyType) {
+                                "X_PER_WEEK" -> (frequencyCountText.toIntOrNull() ?: 1).coerceIn(1, 7)
+                                else -> (frequencyCountText.toIntOrNull() ?: 1).coerceAtLeast(1)
+                            }
                             onSaveV402Config?.invoke(
                                 HabitEditV402Config(
                                     habitType = habitType,
                                     unit = if (habitType == "MEASURABLE") unit.trim() else "",
-                                    targetValue = if (habitType == "MEASURABLE") (targetValueText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0) else 1.0,
+                                    targetValue = if (habitType == "MEASURABLE") safeTarget else 1.0,
                                     targetOperator = if (habitType == "MEASURABLE") targetOperator else "AT_LEAST",
                                     frequencyType = frequencyType,
-                                    frequencyCount = frequencyCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                                    frequencyCount = safeFreqCount,
                                     frequencyDays = if (frequencyType == "SELECTED_DAYS") selectedDays.joinToString(",") else ""
                                 )
                             )
