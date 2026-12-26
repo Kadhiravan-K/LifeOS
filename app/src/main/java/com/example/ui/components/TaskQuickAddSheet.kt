@@ -551,88 +551,18 @@ fun TaskQuickAddSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Task Type: Checkbox (Yes/No) vs Measurable (Value + Custom Unit)
-            Text(
-                text = "Task Type",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            com.example.ui.screens.tasks.MeasurableTaskEditorSection(
+                taskType = taskType,
+                onTaskTypeChange = { taskType = it },
+                targetValueText = targetValueText,
+                onTargetValueChange = { targetValueText = it },
+                unitText = unitText,
+                onUnitChange = { unitText = it },
+                targetOperator = targetOperator,
+                onTargetOperatorChange = { targetOperator = it },
+                customStepPresetsText = customStepPresetsText,
+                onCustomStepPresetsChange = { customStepPresetsText = it }
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = taskType == "CHECKBOX",
-                    onClick = { taskType = "CHECKBOX" },
-                    label = { Text("☑ Checkbox") }
-                )
-                FilterChip(
-                    selected = taskType == "MEASURABLE",
-                    onClick = { taskType = "MEASURABLE" },
-                    label = { Text("📏 Value & Unit") }
-                )
-            }
-            if (taskType == "MEASURABLE") {
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        value = targetValueText,
-                        onValueChange = { targetValueText = it },
-                        label = { Text("Target") },
-                        singleLine = true,
-                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal
-                        ),
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = unitText,
-                        onValueChange = { unitText = it },
-                        label = { Text("Unit (ml, qty…)") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf("ml", "L", "qty", "pages", "mins", "hrs", "km", "glasses", "reps").forEach { preset ->
-                        FilterChip(
-                            selected = unitText.equals(preset, ignoreCase = true),
-                            onClick = { unitText = preset },
-                            label = { Text(preset, fontSize = 11.sp) }
-                        )
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        "AT_LEAST" to "≥ At least",
-                        "AT_MOST" to "≤ At most",
-                        "EXACT" to "= Exact"
-                    ).forEach { (opKey, opLabel) ->
-                        FilterChip(
-                            selected = targetOperator == opKey,
-                            onClick = { targetOperator = opKey },
-                            label = { Text(opLabel, fontSize = 11.sp) }
-                        )
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = customStepPresetsText,
-                    onValueChange = { customStepPresetsText = it },
-                    label = { Text("Custom +/- buttons (e.g. 100, 250, 500)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
 
             Spacer(modifier = Modifier.height(10.dp))
 

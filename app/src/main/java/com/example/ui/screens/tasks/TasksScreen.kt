@@ -694,6 +694,7 @@ fun TasksScreen(
                 uiState.filteredTasks,
                 uiState.allTasks,
                 uiState.selectedDateIso,
+                uiState.searchQuery,
                 v402ToolbarActive,
                 selectedSmartList,
                 activeSavedFilter,
@@ -702,14 +703,20 @@ fun TasksScreen(
                 if (!v402ToolbarActive) {
                     uiState.filteredTasks
                 } else {
+                    val q = uiState.searchQuery.trim()
+                    val base = if (q.isBlank()) uiState.allTasks else uiState.allTasks.filter { t ->
+                        t.title.contains(q, ignoreCase = true) ||
+                            t.description.contains(q, ignoreCase = true) ||
+                            t.category.contains(q, ignoreCase = true)
+                    }
                     val saved = activeSavedFilter
                     val filtered = if (saved != null) {
                         val conds = TaskFilterEngine.parseConditions(saved.conditionsJson)
                         val logic = runCatching { FilterLogicOperator.valueOf(saved.logicOperator) }
                             .getOrDefault(FilterLogicOperator.AND)
-                        TaskFilterEngine.applyConditions(uiState.allTasks, logic, conds, uiState.selectedDateIso)
+                        TaskFilterEngine.applyConditions(base, logic, conds, uiState.selectedDateIso)
                     } else if (selectedSmartList != SmartTaskList.ALL) {
-                        TaskFilterEngine.filterBySmartList(uiState.allTasks, selectedSmartList, uiState.selectedDateIso)
+                        TaskFilterEngine.filterBySmartList(base, selectedSmartList, uiState.selectedDateIso)
                     } else {
                         uiState.filteredTasks
                     }

@@ -154,6 +154,114 @@ private fun fmtNum(v: Double): String {
     else String.format(Locale.US, "%.1f", v)
 }
 
+/**
+ * Shared reusable Task Type (Checkbox vs Measurable Value & Unit + custom +/- step presets)
+ * editor used by both [TaskQuickAddSheet] and [TaskAdvancedEditorSheet].
+ */
+@Composable
+fun MeasurableTaskEditorSection(
+    taskType: String,
+    onTaskTypeChange: (String) -> Unit,
+    targetValueText: String,
+    onTargetValueChange: (String) -> Unit,
+    unitText: String,
+    onUnitChange: (String) -> Unit,
+    targetOperator: String,
+    onTargetOperatorChange: (String) -> Unit,
+    customStepPresetsText: String,
+    onCustomStepPresetsChange: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "Task Type",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = taskType == "CHECKBOX",
+                onClick = { onTaskTypeChange("CHECKBOX") },
+                label = { Text("☑ Checkbox") }
+            )
+            FilterChip(
+                selected = taskType == "MEASURABLE",
+                onClick = { onTaskTypeChange("MEASURABLE") },
+                label = { Text("📏 Value & Unit") }
+            )
+        }
+        if (taskType == "MEASURABLE") {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = targetValueText,
+                            onValueChange = onTargetValueChange,
+                            label = { Text("Target") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = unitText,
+                            onValueChange = onUnitChange,
+                            label = { Text("Unit (ml, qty…)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("ml", "L", "qty", "pages", "mins", "hrs", "km", "glasses", "reps").forEach { preset ->
+                            FilterChip(
+                                selected = unitText.equals(preset, ignoreCase = true),
+                                onClick = { onUnitChange(preset) },
+                                label = { Text(preset, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "AT_LEAST" to "≥ At least",
+                            "AT_MOST" to "≤ At most",
+                            "EXACT" to "= Exact"
+                        ).forEach { (opKey, opLabel) ->
+                            FilterChip(
+                                selected = targetOperator == opKey,
+                                onClick = { onTargetOperatorChange(opKey) },
+                                label = { Text(opLabel, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = customStepPresetsText,
+                        onValueChange = onCustomStepPresetsChange,
+                        label = { Text("Custom +/- buttons (e.g. 100, 250, 500)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
 internal fun parseStepPresets(raw: String): List<Double> {
     if (raw.isBlank()) return emptyList()
     return raw.split(',', ';', ' ')

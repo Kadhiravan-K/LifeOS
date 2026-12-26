@@ -128,18 +128,6 @@ fun QuickAddMenuSheet(
             )
 
             QuickAddMenuItem(
-                title = "Quick Reminder",
-                subtitle = "Set an exact time or recurring alert",
-                icon = Icons.Filled.NotificationsActive,
-                badgeColor = Color(0xFFF59E0B),
-                onClick = {
-                    onDismiss()
-                    onAddReminder()
-                },
-                testTag = "quick_add_action_reminder"
-            )
-
-            QuickAddMenuItem(
                 title = "Give & Get",
                 subtitle = "Track money lent, borrowed items, or gifts",
                 icon = Icons.Filled.CheckCircle,
