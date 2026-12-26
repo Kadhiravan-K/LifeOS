@@ -182,14 +182,14 @@ fun LegalConsentScreen(
                         Spacer(modifier = Modifier.width(16.dp))
                         Column {
                             Text(
-                                text = "100% Offline & Private",
+                                text = "Offline-First & Private",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Your data stays on your device. No cloud sync, no tracking, and zero remote analytics.",
+                                text = "Your data stays on your device. No ads, no tracking, and zero remote analytics. Optional permissions are requested only when you use those features.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -294,6 +294,59 @@ fun LegalConsentScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                // Permissions Overview Card for New Users
+                Text(
+                    text = "App Permissions Overview",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "Essential (On-device reminders)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "• Notifications & Exact Alarms — local task, medicine & report alerts\n• Run at Boot & Vibration — restore reminders & haptic feedback",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        )
+                        Text(
+                            text = "Optional (Only when you enable the feature)",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "• Usage Access — Auto-Detect Sleep estimates from overnight screen-off time\n• Microphone — hands-free voice commands in Record Breaker stopwatch\n• Contact Picker — pick a name in Give & Get (no Contacts permission requested)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 

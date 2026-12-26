@@ -109,9 +109,15 @@ class MainActivity : FragmentActivity() {
                 else -> systemDark
             }
 
-            // Notification permission request for Android 13+ (using 16-bit safe requestCode for FragmentActivity)
-            LaunchedEffect(Unit) {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val isLegalConsentComplete by viewModel.isLegalConsentComplete.collectAsStateWithLifecycle()
+            val hasCompletedOnboarding by viewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
+            val animationSpeed by viewModel.animationSpeedFlow.collectAsStateWithLifecycle()
+            val themeCustomization by viewModel.independentThemeCustomizationFlow.collectAsStateWithLifecycle()
+            val currentThemeBgConfig by viewModel.currentThemeBackgroundConfig.collectAsStateWithLifecycle()
+
+            // Ask for notification permission only AFTER the user reviews & accepts Terms, Privacy & Permissions
+            LaunchedEffect(isLegalConsentComplete) {
+                if (isLegalConsentComplete == true && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     if (ContextCompat.checkSelfPermission(
                             this@MainActivity,
                             Manifest.permission.POST_NOTIFICATIONS
@@ -129,12 +135,6 @@ class MainActivity : FragmentActivity() {
                     }
                 }
             }
-
-            val isLegalConsentComplete by viewModel.isLegalConsentComplete.collectAsStateWithLifecycle()
-            val hasCompletedOnboarding by viewModel.hasCompletedOnboarding.collectAsStateWithLifecycle()
-            val animationSpeed by viewModel.animationSpeedFlow.collectAsStateWithLifecycle()
-            val themeCustomization by viewModel.independentThemeCustomizationFlow.collectAsStateWithLifecycle()
-            val currentThemeBgConfig by viewModel.currentThemeBackgroundConfig.collectAsStateWithLifecycle()
 
             com.example.ui.theme.engine.LifeOSThemeProvider(
                 theme = activeThemeDef,

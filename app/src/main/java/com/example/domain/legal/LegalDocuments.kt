@@ -8,8 +8,8 @@ package com.example.domain.legal
  */
 object LegalDocuments {
 
-    const val CURRENT_TERMS_VERSION = "1.0.0"
-    const val CURRENT_PRIVACY_VERSION = "1.0.0"
+    const val CURRENT_TERMS_VERSION = "1.1.0"
+    const val CURRENT_PRIVACY_VERSION = "1.1.0"
 
     const val OWNER_REVIEW_DISCLAIMER = """
 DISCLAIMER / DRAFT REVIEW NOTICE:
@@ -22,7 +22,7 @@ These Terms & Conditions and Privacy Policy are comprehensive draft templates pr
     val TERMS_OF_SERVICE_CONTENT = """
 $OWNER_REVIEW_DISCLAIMER
 
-Effective Date: October 24, 2026
+Effective Date: December 26, 2026
 Version: $CURRENT_TERMS_VERSION
 
 1. ACCEPTANCE OF TERMS
@@ -31,45 +31,53 @@ Welcome to LifeOS. By downloading, installing, launching, accessing, or using th
 2. OFFLINE-FIRST ARCHITECTURE & NO REMOTE ACCOUNT
 LifeOS is engineered as an offline-first, local-only productivity environment:
 - No remote user accounts, cloud authentication, or centralized servers are operated by LifeOS.
-- All tasks, habits, projects, notes, medication schedules, hydration records, and personal preferences remain exclusively stored on your physical device.
+- All tasks, subtasks, habits, custom parallel challenges, Obsession Mode profiles, Record Breaker stopwatch PRs, focus sessions, sleep logs, shopping lists, mobile recharge & subscription records, shifts, Give & Get entries, calculator history, notes/glossary, medication schedules, hydration records, scheduled reports, and personal preferences remain stored locally on your device.
 - You do not need to provide email addresses, passwords, phone numbers, or external credentials to use the Application.
 
 3. USER RESPONSIBILITY FOR DATA & BACKUPS
 Because LifeOS operates locally on your hardware:
 - You retain 100% ownership and full custodial control over all data created within LifeOS.
 - You are solely responsible for creating and maintaining external backups of your data using the built-in Backup & Restore facility.
-- LifeOS developers and contributors do not have access to your device, cannot recover lost data, cannot decrypt user-encrypted archives if passwords are forgotten, and cannot restore deleted items once removed from local storage.
+- LifeOS developers and contributors do not have access to your device, cannot recover lost data, cannot restore deleted items once removed from local storage, and recommend storing exported JSON backups securely because exports are unencrypted unless protected by your storage environment.
 - You are responsible for maintaining the physical and digital security of your device, including device screen locks, biometrics, and secure handling of exported backup files.
 
-4. HEALTH, MEDICATION & EMERGENCY DISCLAIMER
+4. HEALTH, SLEEP, MEDICATION & EMERGENCY DISCLAIMER
 CRITICAL SAFETY NOTICE:
-- LifeOS provides productivity tools including task scheduling, habit tracking, and Medicine Reminders.
+- LifeOS provides productivity tools including task scheduling, habit tracking, Sleep Logs, and Medicine Reminders.
 - LifeOS is NOT a medical device, diagnostic system, emergency alert system, or clinical decision support tool.
+- Optional Auto-Detect Sleep from Phone Screen Time produces *estimated* inactivity windows only — never confirmed sleep or medical findings — and requires your explicit review and confirmation before saving.
 - LifeOS does NOT provide medical advice, diagnosis, treatment, or clinical supervision. Always consult qualified healthcare professionals regarding medical conditions, medications, dosages, and treatments.
 - Notification delivery and smart alarms rely upon the underlying Android operating system, vendor battery optimization policies (Doze mode, App Standby), OEM background execution limits, and hardware state. NEVER rely upon LifeOS as the primary or sole alert mechanism for critical, life-sustaining, or time-sensitive medical care.
 
-5. PERMITTED USE & INTELLECTUAL PROPERTY
+5. DEVICE PERMISSIONS & OPTIONAL FEATURES
+LifeOS follows least-privilege principles:
+- Essential local permissions (Notifications, Exact Alarms, Full-Screen Alerts, Boot Completed, Vibration) are used solely to deliver your local reminders, alarms, scheduled reports, and widgets.
+- Optional opt-in permissions — Usage Access (PACKAGE_USAGE_STATS) for Sleep Auto-Detect and Microphone (RECORD_AUDIO) for Record Breaker voice commands — are never used unless you explicitly enable or tap those features.
+- Selecting a person in Give & Get uses Android's built-in Contact Picker intent without requesting READ_CONTACTS permission.
+- Optional MCP Bridge connections and Google Play Billing operate only when you explicitly initiate or configure them.
+
+6. PERMITTED USE & INTELLECTUAL PROPERTY
 - LifeOS is licensed as open-source software under the terms of the MIT License, unless otherwise specified in repository licensing headers.
 - You may use LifeOS for personal, non-commercial, or internal productivity purposes in accordance with applicable local, national, and international laws.
 - You agree not to use LifeOS for unlawful, fraudulent, or hazardous activities where software malfunction could lead to injury, loss of life, or environmental damage.
 
-6. DISCLAIMER OF WARRANTIES
+7. DISCLAIMER OF WARRANTIES
 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, LIFEOS IS PROVIDED ON AN "AS IS" AND "AS AVAILABLE" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS, IMPLIED, STATUTORY, OR OTHERWISE, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, TITLE, ACCURACY, FREEDOM FROM DEFECTS, OR UNINTERRUPTED OPERATION.
 
-7. LIMITATION OF LIABILITY
+8. LIMITATION OF LIABILITY
 TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT SHALL THE DEVELOPERS, CONTRIBUTORS, REPOSITORY MAINTAINERS, OR COPYRIGHT HOLDERS OF LIFEOS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, PUNITIVE, OR CONSEQUENTIAL DAMAGES (INCLUDING LOSS OF DATA, DEVICE DAMAGE, LOSS OF PROFITS, OR INTERRUPTION OF BUSINESS) ARISING OUT OF OR IN CONNECTION WITH THE USE OR INABILITY TO USE THE APPLICATION, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
 
-8. REVISIONS & VERSION UPDATES
-We may revise these Terms from time to time. When significant updates occur, the version number will be incremented (e.g., from 1.0.0 to a higher version), and you will be prompted to review and accept the updated Terms before continuing use. Continued use of LifeOS following notice of updated terms signifies your binding acceptance.
+9. REVISIONS & VERSION UPDATES
+We may revise these Terms from time to time. When significant updates occur, the version number will be incremented (e.g., from 1.1.0 to a higher version), and you will be prompted to review and accept the updated Terms before continuing use. Continued use of LifeOS following notice of updated terms signifies your binding acceptance.
 
-9. GOVERNING LAW & SEVERABILITY
+10. GOVERNING LAW & SEVERABILITY
 If any provision of these Terms is found to be invalid, unenforceable, or illegal under applicable law, such provision shall be severed and the remaining provisions shall continue in full force and effect.
 """.trimIndent()
 
     val PRIVACY_POLICY_CONTENT = """
 $OWNER_REVIEW_DISCLAIMER
 
-Effective Date: October 24, 2026
+Effective Date: December 26, 2026
 Version: $CURRENT_PRIVACY_VERSION
 
 1. PRIVACY COMMITMENT & CORE PRINCIPLES
@@ -97,6 +105,7 @@ LifeOS requests Android permissions solely for essential local functionality and
 - VIBRATE: Used to provide tactile feedback for completions, alarms, and task toggles.
 - PACKAGE_USAGE_STATS (Optional / Opt-in): Used strictly on-device when you explicitly enable Auto-Detect Sleep from Phone Screen Time to find your longest overnight phone-inactivity gap and propose an estimated sleep window for your review and confirmation. Never uploaded or shared.
 - RECORD_AUDIO (Optional / Opt-in): Used strictly on-device when you tap the microphone button in Obsession Mode → Record Breaker to control the sports stopwatch hands-free via Android SpeechRecognizer ("start", "pause", "stop", "lap", "reset"). Never recorded, saved, or uploaded.
+- Contact Picker (PickContact Intent): Used only when you tap Pick Contact inside Give & Get. Reads only the single display name you select — LifeOS does NOT request READ_CONTACTS permission.
 - Storage / Document Picker: Invoked via Android Storage Access Framework (SAF) when you export or restore local JSON backups (SHA-256 verified, stored unencrypted unless secured by your storage medium).
 
 4. NETWORK ACCESS
