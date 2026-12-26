@@ -4,7 +4,10 @@ import android.provider.ContactsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -57,6 +60,7 @@ fun GiveGetScreen(
     var filterStatus by remember { mutableStateOf<String?>(null) } // null = all
 
     val allTransactions by viewModel.allGiveGetTransactions.collectAsStateWithLifecycle()
+    val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
 
     var showAddDialog by remember { mutableStateOf(false) }
     var editingTransaction by remember { mutableStateOf<GiveGetTransactionEntity?>(null) }
@@ -220,6 +224,7 @@ fun GiveGetScreen(
     // Add / Edit Transaction Dialog
     if (showAddDialog) {
         GiveGetEditDialog(
+            profileId = activeProfileId,
             initialTransaction = editingTransaction,
             onDismiss = {
                 showAddDialog = false
@@ -580,21 +585,45 @@ private fun PersonBalancesView(
 // =============================================================================
 @Composable
 private fun GiveGetEditDialog(
+    profileId: Long,
     initialTransaction: GiveGetTransactionEntity?,
     onDismiss: () -> Unit,
     onSave: (GiveGetTransactionEntity) -> Unit
 ) {
     val context = LocalContext.current
     var type by remember { mutableStateOf(initialTransaction?.type ?: "GIVE_LENT_MONEY") }
+    var isGive by remember { mutableStateOf(!type.startsWith("GET")) }
+    var isMoney by remember { mutableStateOf(type.contains("MONEY")) }
+    var isGift by remember { mutableStateOf(type.contains("GIFT")) }
+
+    fun syncType() {
+        type = when {
+            isGive && isGift && isMoney -> "GIVE_GIFT_MONEY"
+            isGive && isGift && !isMoney -> "GIVE_GIFT_ITEM"
+            isGive && !isGift && isMoney -> "GIVE_LENT_MONEY"
+            isGive && !isGift && !isMoney -> "GIVE_LENT_ITEM"
+            !isGive && isMoney -> "GET_BORROWED_MONEY"
+            else -> "GET_BORROWED_ITEM"
+        }
+    }
+
     var personName by remember { mutableStateOf(initialTransaction?.personName ?: "") }
-    var amountText by remember { mutableStateOf(if ((initialTransaction?.amount ?: 0.0) > 0.0) initialTransaction!!.amount.toString() else "") }
+    var isPersonError by remember { mutableStateOf(false) }
+    var amountText by remember {
+        mutableStateOf(
+            if ((initialTransaction?.amount ?: 0.0) > 0.0) {
+                val a = initialTransaction!!.amount
+                if (a == a.toLong().toDouble()) a.toLong().toString() else a.toString()
+            } else ""
+        )
+    }
     var itemDescription by remember { mutableStateOf(initialTransaction?.itemDescription ?: "") }
     var dateIso by remember { mutableStateOf(initialTransaction?.dateIso ?: LocalDate.now().toString()) }
     var expectedReturnDateIso by remember { mutableStateOf(initialTransaction?.expectedReturnDateIso ?: "") }
     var notes by remember { mutableStateOf(initialTransaction?.notes ?: "") }
     var hasReminder by remember { mutableStateOf(initialTransaction?.hasReminder ?: false) }
 
-    // Contact Picker (optional - uses standard Android PickContact contract)
+    // Contact Picker (optional - uses standard Android PickContact contract; zero extra permissions)
     val contactPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickContact()
     ) { contactUri ->
@@ -606,6 +635,7 @@ private fun GiveGetEditDialog(
                         val name = it.getString(it.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME))
                         if (!name.isNullOrBlank()) {
                             personName = name
+                            isPersonError = false
                         }
                     }
                 }
@@ -615,162 +645,352 @@ private fun GiveGetEditDialog(
         }
     }
 
-    val typeOptions = listOf(
-        "GIVE_LENT_MONEY" to "💸 Lent Money",
-        "GIVE_LENT_ITEM" to "📦 Lent Item",
-        "GIVE_GIFT_ITEM" to "🎁 Gift Item",
-        "GIVE_GIFT_MONEY" to "🎁 Gift Money",
-        "GET_BORROWED_MONEY" to "💰 Borrowed Money",
-        "GET_BORROWED_ITEM" to "📥 Borrowed Item"
-    )
+    val headerEmoji = when {
+        isGift -> "🎁"
+        isGive && isMoney -> "💸"
+        isGive -> "📦"
+        isMoney -> "💰"
+        else -> "📥"
+    }
 
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (initialTransaction == null) "New Give & Get Record" else "Edit Record") },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("Transaction Type", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(typeOptions) { (key, label) ->
-                        FilterChip(
-                            selected = type == key,
-                            onClick = { type = key },
-                            label = { Text(label, fontSize = 11.sp) }
-                        )
-                    }
-                }
-
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 700.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Header
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    OutlinedTextField(
-                        value = personName,
-                        onValueChange = { personName = it },
-                        label = { Text("Person Name") },
-                        modifier = Modifier.weight(1f).testTag("give_get_person_input"),
-                        singleLine = true
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    IconButton(
-                        onClick = {
-                            try {
-                                contactPickerLauncher.launch(null)
-                            } catch (_: Exception) {
-                                // gracefully ignore if no contact app
-                            }
-                        },
-                        modifier = Modifier.testTag("pick_contact_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Contacts, contentDescription = "Pick Contact", tint = MaterialTheme.colorScheme.primary)
-                    }
-                }
-
-                if (type.contains("MONEY")) {
-                    OutlinedTextField(
-                        value = amountText,
-                        onValueChange = { amountText = it },
-                        label = { Text("Amount ($)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                        modifier = Modifier.fillMaxWidth().testTag("give_get_amount_input"),
-                        singleLine = true
-                    )
-                }
-
-                OutlinedTextField(
-                    value = itemDescription,
-                    onValueChange = { itemDescription = it },
-                    label = { Text(if (type.contains("MONEY")) "Reason / Description" else "Item Description (e.g. Lawn Mower, Book)") },
-                    modifier = Modifier.fillMaxWidth().testTag("give_get_desc_input"),
-                    singleLine = true
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        LifeDatePickerField(
-                            selectedDateIso = dateIso,
-                            onDateSelected = { dateIso = it },
-                            label = "Transaction Date",
-                            isNullable = false
-                        )
-                    }
-                    if (!type.contains("GIFT")) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            LifeDatePickerField(
-                                selectedDateIso = expectedReturnDateIso,
-                                onDateSelected = { expectedReturnDateIso = it },
-                                label = "Expected Return",
-                                isNullable = true,
-                                onClear = { expectedReturnDateIso = "" }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isGive) MaterialTheme.colorScheme.primaryContainer
+                            else MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(headerEmoji, fontSize = 22.sp)
+                            }
+                        }
+                        Column {
+                            Text(
+                                text = if (initialTransaction == null) "New Give & Get Record" else "Edit Give & Get Record",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (isGive) "Track money or items you gave" else "Track money or items you received",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
+                    }
                 }
 
-                if (!type.contains("GIFT")) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                // Scrollable body
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Direction & Kind Card
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Enable Return Reminder", fontSize = 13.sp)
-                        Switch(
-                            checked = hasReminder,
-                            onCheckedChange = { hasReminder = it }
-                        )
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Direction & Type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    onClick = { isGive = true; syncType() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isGive) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.5.dp,
+                                        if (isGive) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("📤 GIVE", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
+                                }
+                                Surface(
+                                    onClick = { isGive = false; isGift = false; syncType() },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (!isGive) MaterialTheme.colorScheme.tertiaryContainer
+                                    else MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(
+                                        1.5.dp,
+                                        if (!isGive) MaterialTheme.colorScheme.tertiary
+                                        else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("📥 GET", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(
+                                    selected = isMoney,
+                                    onClick = { isMoney = true; syncType() },
+                                    label = { Text("💰 Money", fontSize = 11.sp) }
+                                )
+                                FilterChip(
+                                    selected = !isMoney,
+                                    onClick = { isMoney = false; syncType() },
+                                    label = { Text("📦 Item", fontSize = 11.sp) }
+                                )
+                                if (isGive) {
+                                    FilterChip(
+                                        selected = isGift,
+                                        onClick = { isGift = !isGift; syncType() },
+                                        label = { Text("🎁 Gift (no return)", fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                        }
                     }
+
+                    // Person & Details Card
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Who & What", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = personName,
+                                    onValueChange = {
+                                        personName = it
+                                        if (it.isNotBlank()) isPersonError = false
+                                    },
+                                    label = { Text("Person Name *") },
+                                    isError = isPersonError,
+                                    supportingText = if (isPersonError) { { Text("Enter a person name") } } else null,
+                                    modifier = Modifier.weight(1f).testTag("give_get_person_input"),
+                                    singleLine = true
+                                )
+                                FilledTonalIconButton(
+                                    onClick = {
+                                        try {
+                                            contactPickerLauncher.launch(null)
+                                        } catch (_: Exception) {
+                                            // gracefully ignore if no contact app
+                                        }
+                                    },
+                                    modifier = Modifier.testTag("pick_contact_button")
+                                ) {
+                                    Icon(Icons.Default.Contacts, contentDescription = "Pick Contact")
+                                }
+                            }
+
+                            if (isMoney) {
+                                OutlinedTextField(
+                                    value = amountText,
+                                    onValueChange = { amountText = it },
+                                    label = { Text("Amount") },
+                                    placeholder = { Text("0.00") },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                    modifier = Modifier.fillMaxWidth().testTag("give_get_amount_input"),
+                                    singleLine = true
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    listOf("100", "250", "500", "1000", "2000").forEach { preset ->
+                                        AssistChip(
+                                            onClick = { amountText = preset },
+                                            label = { Text(preset, fontSize = 11.sp) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = itemDescription,
+                                onValueChange = { itemDescription = it },
+                                label = {
+                                    Text(if (isMoney) "Reason / Description" else "Item Name (e.g. Book, Charger, Tool)")
+                                },
+                                modifier = Modifier.fillMaxWidth().testTag("give_get_desc_input"),
+                                singleLine = true
+                            )
+                        }
+                    }
+
+                    // Dates & Reminder Card
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Dates & Reminder", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            LifeDatePickerField(
+                                selectedDateIso = dateIso,
+                                onDateSelected = { dateIso = it },
+                                label = "Transaction Date",
+                                isNullable = false,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (!isGift) {
+                                LifeDatePickerField(
+                                    selectedDateIso = expectedReturnDateIso,
+                                    onDateSelected = { expectedReturnDateIso = it },
+                                    label = "Expected Return Date (Optional)",
+                                    isNullable = true,
+                                    onClear = { expectedReturnDateIso = "" },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.horizontalScroll(rememberScrollState())
+                                ) {
+                                    val base = runCatching { LocalDate.parse(dateIso) }.getOrElse { LocalDate.now() }
+                                    listOf(7L to "+7 days", 14L to "+14 days", 30L to "+30 days").forEach { (days, label) ->
+                                        AssistChip(
+                                            onClick = { expectedReturnDateIso = base.plusDays(days).toString() },
+                                            label = { Text(label, fontSize = 11.sp) }
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("Return Reminder", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text(
+                                            "Notify you on expected return date",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = hasReminder,
+                                        onCheckedChange = { hasReminder = it }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Notes Card
+                    OutlinedTextField(
+                        value = notes,
+                        onValueChange = { notes = it },
+                        label = { Text("Notes (Optional)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        maxLines = 3
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                OutlinedTextField(
-                    value = notes,
-                    onValueChange = { notes = it },
-                    label = { Text("Notes (Optional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 2
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (personName.isNotBlank()) {
-                        val amount = amountText.toDoubleOrNull() ?: 0.0
-                        val initialStatus = if (type.contains("GIFT")) "GIFTED" else "PENDING"
-                        val tx = (initialTransaction ?: GiveGetTransactionEntity(
-                            profileId = 1L,
-                            type = type,
-                            personName = personName.trim(),
-                            dateIso = dateIso.trim()
-                        )).copy(
-                            type = type,
-                            personName = personName.trim(),
-                            amount = amount,
-                            itemDescription = itemDescription.trim(),
-                            dateIso = dateIso.trim(),
-                            expectedReturnDateIso = if (type.contains("GIFT")) null else expectedReturnDateIso.trim().ifBlank { null },
-                            hasReminder = hasReminder,
-                            notes = notes.trim(),
-                            status = if (initialTransaction != null) initialTransaction.status else initialStatus,
-                            updatedAt = System.currentTimeMillis()
-                        )
-                        onSave(tx)
+                // Action Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) { Text("Cancel") }
+                    Button(
+                        onClick = {
+                            if (personName.isBlank()) {
+                                isPersonError = true
+                                return@Button
+                            }
+                            syncType()
+                            val amount = if (isMoney) (amountText.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0) else 0.0
+                            val initialStatus = if (isGift) "GIFTED" else "PENDING"
+                            val tx = (initialTransaction ?: GiveGetTransactionEntity(
+                                profileId = profileId,
+                                type = type,
+                                personName = personName.trim(),
+                                dateIso = dateIso.trim()
+                            )).copy(
+                                type = type,
+                                personName = personName.trim(),
+                                amount = amount,
+                                itemDescription = itemDescription.trim(),
+                                dateIso = dateIso.trim(),
+                                expectedReturnDateIso = if (isGift) null else expectedReturnDateIso.trim().ifBlank { null },
+                                hasReminder = if (isGift) false else hasReminder,
+                                notes = notes.trim(),
+                                status = initialTransaction?.status ?: initialStatus,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                            onSave(tx)
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.testTag("save_give_get_button")
+                    ) {
+                        Text(if (initialTransaction == null) "Add Record" else "Save Changes")
                     }
-                },
-                modifier = Modifier.testTag("save_give_get_button")
-            ) {
-                Text("Save")
+                }
             }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
-    )
+    }
 }
 
 // =============================================================================

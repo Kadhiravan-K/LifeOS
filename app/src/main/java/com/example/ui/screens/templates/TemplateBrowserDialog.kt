@@ -102,24 +102,37 @@ fun TemplateBrowserDialog(
     var selectedTab by remember { mutableStateOf(initialTab) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<TemplateCategory?>(null) }
+    var selectedTrackerCategory by remember { mutableStateOf<String?>(null) }
+    var selectedSubscriptionCategory by remember { mutableStateOf<String?>(null) }
+    var addedTrackerIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var addedSubscriptionIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previewTemplate by remember { mutableStateOf<LifeTemplate?>(null) }
     var lastImportSummary by remember { mutableStateOf<TemplateImportSummary?>(null) }
 
-    val visibleTrackerTemplates = remember(searchQuery) {
+    val trackerCategories = remember {
+        EssentialsCatalog.trackerTemplates.map { it.category }.distinct().sorted()
+    }
+    val subscriptionCategories = remember {
+        EssentialsCatalog.subscriptionTemplates.map { it.category }.distinct().sorted()
+    }
+
+    val visibleTrackerTemplates = remember(searchQuery, selectedTrackerCategory) {
         EssentialsCatalog.trackerTemplates.filter {
-            searchQuery.isBlank() ||
+            (selectedTrackerCategory == null || it.category == selectedTrackerCategory) &&
+                (searchQuery.isBlank() ||
                     it.title.contains(searchQuery, ignoreCase = true) ||
                     it.description.contains(searchQuery, ignoreCase = true) ||
-                    it.category.contains(searchQuery, ignoreCase = true)
+                    it.category.contains(searchQuery, ignoreCase = true))
         }
     }
 
-    val visibleSubscriptionTemplates = remember(searchQuery) {
+    val visibleSubscriptionTemplates = remember(searchQuery, selectedSubscriptionCategory) {
         EssentialsCatalog.subscriptionTemplates.filter {
-            searchQuery.isBlank() ||
+            (selectedSubscriptionCategory == null || it.category == selectedSubscriptionCategory) &&
+                (searchQuery.isBlank() ||
                     it.title.contains(searchQuery, ignoreCase = true) ||
                     it.category.contains(searchQuery, ignoreCase = true) ||
-                    it.notes.contains(searchQuery, ignoreCase = true)
+                    it.notes.contains(searchQuery, ignoreCase = true))
         }
     }
 
@@ -207,7 +220,7 @@ fun TemplateBrowserDialog(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // 4-Tab Selector
+                // Tab Selector with live counts
                 val tabScrollState = rememberScrollState()
                 Row(
                     modifier = Modifier
@@ -216,10 +229,18 @@ fun TemplateBrowserDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     TemplateBrowserTab.entries.forEach { tab ->
+                        val count = when (tab) {
+                            TemplateBrowserTab.INDIVIDUAL -> individualTemplates.size
+                            TemplateBrowserTab.BUNDLES -> productivityBundles.size
+                            TemplateBrowserTab.SPECIAL_BUCKET_LISTS -> bucketListTemplates.size
+                            TemplateBrowserTab.TRACKERS -> visibleTrackerTemplates.size
+                            TemplateBrowserTab.SUBSCRIPTIONS -> visibleSubscriptionTemplates.size
+                            TemplateBrowserTab.IMPORTED -> importedTemplates.size
+                        }
                         FilterChip(
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
-                            label = { Text("${tab.emoji} ${tab.title}") },
+                            label = { Text("${tab.emoji} ${tab.title} ($count)") },
                             shape = RoundedCornerShape(12.dp)
                         )
                     }
@@ -289,83 +310,154 @@ fun TemplateBrowserDialog(
                         Spacer(modifier = Modifier.height(12.dp))
 
                         // Template List
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .testTag("template_individual_list"),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(individualTemplates, key = { it.id }) { template ->
-                                val isInstalled = installedTemplateIds.contains(template.id)
-                                TemplateCard(
-                                    template = template,
-                                    isInstalled = isInstalled,
-                                    onPreviewClick = { previewTemplate = template }
-                                )
+                        if (individualTemplates.isEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("No templates match your filter", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { searchQuery = ""; selectedCategory = null }) {
+                                        Text("Clear Filters")
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .testTag("template_individual_list"),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(individualTemplates, key = { it.id }) { template ->
+                                    val isInstalled = installedTemplateIds.contains(template.id)
+                                    TemplateCard(
+                                        template = template,
+                                        isInstalled = isInstalled,
+                                        onPreviewClick = { previewTemplate = template }
+                                    )
+                                }
                             }
                         }
                     }
 
                     TemplateBrowserTab.BUNDLES -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(productivityBundles, key = { it.id }) { bundle ->
-                                val allBundleInstalled = bundle.templateIds.all { installedTemplateIds.contains(it) }
-                                BundleCard(
-                                    bundle = bundle,
-                                    isInstalled = allBundleInstalled,
-                                    onInstallClick = {
-                                        val templatesToInstall = bundle.templateIds.mapNotNull { TemplateCatalog.getTemplateById(it) }
-                                        var count = 0
-                                        templatesToInstall.forEach { tmpl ->
-                                            onInstallTemplate(tmpl, tmpl.tasks.indices.toSet(), tmpl.habits.indices.toSet()) {
-                                                count++
-                                                if (count == templatesToInstall.size) {
-                                                    lastImportSummary = TemplateImportSummary(
-                                                        templateId = bundle.id,
-                                                        templateTitle = "${bundle.emoji} ${bundle.title} Bundle",
-                                                        tasksImported = templatesToInstall.sumOf { it.tasks.size },
-                                                        habitsImported = templatesToInstall.sumOf { it.habits.size },
-                                                        shortcutsImported = templatesToInstall.sumOf { it.shortcuts.size },
-                                                        projectsImported = templatesToInstall.sumOf { it.projects.size },
-                                                        trackersImported = templatesToInstall.sumOf { it.trackers.size },
-                                                        subscriptionsImported = templatesToInstall.sumOf { it.subscriptions.size },
-                                                        challengeConfigured = templatesToInstall.any { it.challenge != null },
-                                                        xpAwarded = bundle.bonusXp
-                                                    )
+                        if (productivityBundles.isEmpty()) {
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("No bundles match '$searchQuery'", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { searchQuery = "" }) { Text("Clear Search") }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(productivityBundles, key = { it.id }) { bundle ->
+                                    val allBundleInstalled = bundle.templateIds.all { installedTemplateIds.contains(it) }
+                                    BundleCard(
+                                        bundle = bundle,
+                                        isInstalled = allBundleInstalled,
+                                        onInstallClick = {
+                                            val templatesToInstall = bundle.templateIds.mapNotNull { TemplateCatalog.getTemplateById(it) }
+                                            var count = 0
+                                            templatesToInstall.forEach { tmpl ->
+                                                onInstallTemplate(tmpl, tmpl.tasks.indices.toSet(), tmpl.habits.indices.toSet()) {
+                                                    count++
+                                                    if (count == templatesToInstall.size) {
+                                                        lastImportSummary = TemplateImportSummary(
+                                                            templateId = bundle.id,
+                                                            templateTitle = "${bundle.emoji} ${bundle.title} Bundle",
+                                                            tasksImported = templatesToInstall.sumOf { it.tasks.size },
+                                                            habitsImported = templatesToInstall.sumOf { it.habits.size },
+                                                            shortcutsImported = templatesToInstall.sumOf { it.shortcuts.size },
+                                                            projectsImported = templatesToInstall.sumOf { it.projects.size },
+                                                            trackersImported = templatesToInstall.sumOf { it.trackers.size },
+                                                            subscriptionsImported = templatesToInstall.sumOf { it.subscriptions.size },
+                                                            challengeConfigured = templatesToInstall.any { it.challenge != null },
+                                                            xpAwarded = bundle.bonusXp
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
                         }
                     }
 
                     TemplateBrowserTab.SPECIAL_BUCKET_LISTS -> {
-                        LazyColumn(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(bucketListTemplates, key = { it.id }) { template ->
-                                val isInstalled = installedTemplateIds.contains(template.id)
-                                TemplateCard(
-                                    template = template,
-                                    isInstalled = isInstalled,
-                                    onPreviewClick = { previewTemplate = template }
-                                )
+                        if (bucketListTemplates.isEmpty()) {
+                            Box(
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("No bucket lists match '$searchQuery'", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { searchQuery = "" }) { Text("Clear Search") }
+                                }
+                            }
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(bucketListTemplates, key = { it.id }) { template ->
+                                    val isInstalled = installedTemplateIds.contains(template.id)
+                                    TemplateCard(
+                                        template = template,
+                                        isInstalled = isInstalled,
+                                        onPreviewClick = { previewTemplate = template }
+                                    )
+                                }
                             }
                         }
                     }
 
                     TemplateBrowserTab.TRACKERS -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedTrackerCategory == null,
+                                onClick = { selectedTrackerCategory = null },
+                                label = { Text("All (${EssentialsCatalog.trackerTemplates.size})") },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            trackerCategories.forEach { cat ->
+                                FilterChip(
+                                    selected = selectedTrackerCategory == cat,
+                                    onClick = { selectedTrackerCategory = if (selectedTrackerCategory == cat) null else cat },
+                                    label = { Text(cat) },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         if (visibleTrackerTemplates.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -373,7 +465,15 @@ fun TemplateBrowserDialog(
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("No trackers match '$searchQuery'", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("No trackers match your filter", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { searchQuery = ""; selectedTrackerCategory = null }) {
+                                        Text("Clear Filters")
+                                    }
+                                }
                             }
                         } else {
                             LazyColumn(
@@ -383,6 +483,7 @@ fun TemplateBrowserDialog(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(visibleTrackerTemplates, key = { it.id }) { tracker ->
+                                    val isAdded = addedTrackerIds.contains(tracker.id)
                                     ElevatedCard(
                                         shape = RoundedCornerShape(16.dp),
                                         colors = CardDefaults.elevatedCardColors(
@@ -396,9 +497,17 @@ fun TemplateBrowserDialog(
                                                 .padding(14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(tracker.emoji, fontSize = 28.sp)
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(46.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(tracker.emoji, fontSize = 24.sp)
+                                                }
+                                            }
                                             Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f)) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
                                                     tracker.title,
                                                     fontWeight = FontWeight.Bold,
@@ -408,21 +517,30 @@ fun TemplateBrowserDialog(
                                                 Text(
                                                     tracker.description,
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                                 Text(
-                                                    "Category: ${tracker.category}",
+                                                    tracker.category,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.primary
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.SemiBold
                                                 )
                                             }
+                                            Spacer(Modifier.width(8.dp))
                                             Button(
                                                 onClick = {
                                                     onImportTrackerTemplate(tracker)
+                                                    addedTrackerIds = addedTrackerIds + tracker.id
                                                 },
-                                                shape = RoundedCornerShape(10.dp)
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = if (isAdded) ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                ) else ButtonDefaults.buttonColors()
                                             ) {
-                                                Text("Add")
+                                                Text(if (isAdded) "Added ✓" else "Add")
                                             }
                                         }
                                     }
@@ -432,6 +550,28 @@ fun TemplateBrowserDialog(
                     }
 
                     TemplateBrowserTab.SUBSCRIPTIONS -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedSubscriptionCategory == null,
+                                onClick = { selectedSubscriptionCategory = null },
+                                label = { Text("All (${EssentialsCatalog.subscriptionTemplates.size})") },
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            subscriptionCategories.forEach { cat ->
+                                FilterChip(
+                                    selected = selectedSubscriptionCategory == cat,
+                                    onClick = { selectedSubscriptionCategory = if (selectedSubscriptionCategory == cat) null else cat },
+                                    label = { Text(cat) },
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         if (visibleSubscriptionTemplates.isEmpty()) {
                             Box(
                                 modifier = Modifier
@@ -439,7 +579,15 @@ fun TemplateBrowserDialog(
                                     .fillMaxWidth(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text("No subscriptions match '$searchQuery'", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("No subscriptions match your filter", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    TextButton(onClick = { searchQuery = ""; selectedSubscriptionCategory = null }) {
+                                        Text("Clear Filters")
+                                    }
+                                }
                             }
                         } else {
                             LazyColumn(
@@ -449,6 +597,7 @@ fun TemplateBrowserDialog(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 items(visibleSubscriptionTemplates, key = { it.id }) { sub ->
+                                    val isAdded = addedSubscriptionIds.contains(sub.id)
                                     ElevatedCard(
                                         shape = RoundedCornerShape(16.dp),
                                         colors = CardDefaults.elevatedCardColors(
@@ -462,9 +611,17 @@ fun TemplateBrowserDialog(
                                                 .padding(14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            Text(sub.emoji, fontSize = 28.sp)
+                                            Surface(
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(46.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(sub.emoji, fontSize = 24.sp)
+                                                }
+                                            }
                                             Spacer(Modifier.width(12.dp))
-                                            Column(Modifier.weight(1f)) {
+                                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                 Text(
                                                     sub.title,
                                                     fontWeight = FontWeight.Bold,
@@ -478,18 +635,24 @@ fun TemplateBrowserDialog(
                                                     color = MaterialTheme.colorScheme.primary
                                                 )
                                                 Text(
-                                                    "Category: ${sub.category}",
+                                                    sub.category,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
+                                            Spacer(Modifier.width(8.dp))
                                             Button(
                                                 onClick = {
                                                     onImportSubscriptionTemplate(sub)
+                                                    addedSubscriptionIds = addedSubscriptionIds + sub.id
                                                 },
-                                                shape = RoundedCornerShape(10.dp)
+                                                shape = RoundedCornerShape(10.dp),
+                                                colors = if (isAdded) ButtonDefaults.buttonColors(
+                                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                                ) else ButtonDefaults.buttonColors()
                                             ) {
-                                                Text("Add")
+                                                Text(if (isAdded) "Added ✓" else "Add")
                                             }
                                         }
                                     }

@@ -165,9 +165,14 @@ fun HabitsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             FilledTonalButton(
                                 onClick = { viewModel.addWater(250) },
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                                 modifier = Modifier.height(26.dp)
                             ) { Text("+250", fontSize = 10.sp) }
+                            FilledTonalButton(
+                                onClick = { viewModel.addWater(500) },
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                modifier = Modifier.height(26.dp)
+                            ) { Text("+500", fontSize = 10.sp) }
                             OutlinedButton(
                                 onClick = { viewModel.resetWater() },
                                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),

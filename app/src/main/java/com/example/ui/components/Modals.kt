@@ -54,8 +54,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.foundation.text.KeyboardOptions
 import com.example.domain.model.ChallengeResetPreview
 import com.example.domain.model.ChallengeState
 import com.example.domain.model.DefaultTaskCategories
@@ -644,6 +648,7 @@ fun HabitEditModal(
 ) {
     var title by remember { mutableStateOf(initialHabit?.title ?: "") }
     var emoji by remember { mutableStateOf(initialHabit?.emoji ?: "✨") }
+    var customEmojiText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf(initialHabit?.description ?: "") }
     var reminderTime by remember { mutableStateOf(initialHabit?.reminderTime ?: "") }
     var isTitleError by remember { mutableStateOf(false) }
@@ -658,208 +663,393 @@ fun HabitEditModal(
     var targetOperator by remember { mutableStateOf(initialV402Config?.targetOperator ?: "AT_LEAST") }
     var frequencyType by remember { mutableStateOf(initialV402Config?.frequencyType ?: "DAILY") }
     var frequencyCountText by remember { mutableStateOf((initialV402Config?.frequencyCount ?: 1).toString()) }
-    var frequencyDays by remember { mutableStateOf(initialV402Config?.frequencyDays ?: "") }
+    var selectedDays by remember {
+        val initial = (initialV402Config?.frequencyDays ?: "")
+            .split(',')
+            .map { it.trim().uppercase() }
+            .filter { it.isNotBlank() }
+            .toSet()
+        mutableStateOf(if (initial.isNotEmpty()) initial else setOf("MONDAY", "WEDNESDAY", "FRIDAY"))
+    }
 
-    AlertDialog(
+    val weekdayChips = listOf(
+        "MONDAY" to "M",
+        "TUESDAY" to "T",
+        "WEDNESDAY" to "W",
+        "THURSDAY" to "T",
+        "FRIDAY" to "F",
+        "SATURDAY" to "S",
+        "SUNDAY" to "S"
+    )
+    val unitPresets = listOf("ml", "L", "mins", "hrs", "pages", "steps", "km", "glasses", "reps")
+
+    Dialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = if (initialHabit == null) "New Habit" else "Edit Habit",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                Text("Select Emoji", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(4.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.fillMaxWidth()
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .heightIn(max = 680.dp),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface,
+            tonalElevation = 6.dp
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    QuickEmojis.take(16).forEach { em ->
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (emoji == em) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { emoji = em }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(44.dp)
                         ) {
-                            Text(text = em, fontSize = 16.sp)
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(text = emoji, fontSize = 22.sp)
+                            }
                         }
+                        Column {
+                            Text(
+                                text = if (initialHabit == null) "New Habit" else "Edit Habit",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Build consistency with type, target & schedule",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Default.Close, contentDescription = "Close")
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = {
-                        title = it
-                        if (it.isNotBlank()) isTitleError = false
-                    },
-                    label = { Text("Habit Title *") },
-                    isError = isTitleError,
-                    supportingText = if (isTitleError) { { Text("Title cannot be empty") } } else null,
-                    leadingIcon = { Text(emoji, fontSize = 20.sp) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Why this habit matters") },
-                    maxLines = 2,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                LifeTimePickerField(
-                    time = reminderTime.ifBlank { null },
-                    onTimeSelected = { reminderTime = it },
-                    onClear = { reminderTime = "" },
-                    label = "Daily Reminder Time",
-                    placeholder = "No reminder set",
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (onSaveV402Config != null) {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text("Habit Type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                // Scrollable Body
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Identity & Emoji Section
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        listOf("BINARY" to "Yes / No", "NEGATIVE" to "Avoidance", "MEASURABLE" to "Measurable").forEach { (key, label) ->
-                            FilterChip(
-                                selected = habitType == key,
-                                onClick = { habitType = key },
-                                label = { Text(label, fontSize = 11.sp) }
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Identity & Icon", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                QuickEmojis.forEach { em ->
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(
+                                                if (emoji == em) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surface
+                                            )
+                                            .clickable { emoji = em }
+                                    ) {
+                                        Text(text = em, fontSize = 18.sp)
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                OutlinedTextField(
+                                    value = customEmojiText,
+                                    onValueChange = { value ->
+                                        customEmojiText = value
+                                        if (value.isNotBlank()) emoji = value.trim()
+                                    },
+                                    label = { Text("Emoji") },
+                                    placeholder = { Text(emoji) },
+                                    singleLine = true,
+                                    modifier = Modifier.width(84.dp)
+                                )
+                                OutlinedTextField(
+                                    value = title,
+                                    onValueChange = {
+                                        title = it
+                                        if (it.isNotBlank()) isTitleError = false
+                                    },
+                                    label = { Text("Habit Title *") },
+                                    placeholder = { Text("e.g. Morning Walk") },
+                                    isError = isTitleError,
+                                    supportingText = if (isTitleError) { { Text("Title cannot be empty") } } else null,
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            OutlinedTextField(
+                                value = description,
+                                onValueChange = { description = it },
+                                label = { Text("Why this habit matters (Optional)") },
+                                maxLines = 2,
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
 
-                    if (habitType == "MEASURABLE") {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    // Habit Type & Target Section
+                    if (onSaveV402Config != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            OutlinedTextField(
-                                value = targetValueText,
-                                onValueChange = { targetValueText = it },
-                                label = { Text("Target") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                            OutlinedTextField(
-                                value = unit,
-                                onValueChange = { unit = it },
-                                label = { Text("Unit (ml, min…)") },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Habit Type & Target", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(
+                                        "BINARY" to "✓ Yes / No",
+                                        "NEGATIVE" to "🚫 Avoidance",
+                                        "MEASURABLE" to "📏 Measurable"
+                                    ).forEach { (key, label) ->
+                                        FilterChip(
+                                            selected = habitType == key,
+                                            onClick = { habitType = key },
+                                            label = { Text(label, fontSize = 11.sp) }
+                                        )
+                                    }
+                                }
+                                if (habitType == "NEGATIVE") {
+                                    Text(
+                                        "Track days you avoid this habit (e.g. no sugar, no late scrolling).",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (habitType == "MEASURABLE") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedTextField(
+                                            value = targetValueText,
+                                            onValueChange = { targetValueText = it },
+                                            label = { Text("Target") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        OutlinedTextField(
+                                            value = unit,
+                                            onValueChange = { unit = it },
+                                            label = { Text("Unit") },
+                                            placeholder = { Text("ml, mins…") },
+                                            singleLine = true,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        unitPresets.forEach { preset ->
+                                            FilterChip(
+                                                selected = unit.equals(preset, ignoreCase = true),
+                                                onClick = { unit = preset },
+                                                label = { Text(preset, fontSize = 11.sp) }
+                                            )
+                                        }
+                                    }
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        listOf("AT_LEAST" to "≥ At least", "AT_MOST" to "≤ At most", "EXACT" to "= Exact").forEach { (opKey, opLabel) ->
+                                            FilterChip(
+                                                selected = targetOperator == opKey,
+                                                onClick = { targetOperator = opKey },
+                                                label = { Text(opLabel, fontSize = 11.sp) }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            listOf("AT_LEAST" to "≥ At least", "AT_MOST" to "≤ At most", "EXACT" to "= Exact").forEach { (opKey, opLabel) ->
-                                FilterChip(
-                                    selected = targetOperator == opKey,
-                                    onClick = { targetOperator = opKey },
-                                    label = { Text(opLabel, fontSize = 11.sp) }
-                                )
+
+                        // Schedule Section
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text("Frequency & Schedule", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    listOf(
+                                        "DAILY" to "Daily",
+                                        "X_PER_WEEK" to "X / week",
+                                        "SELECTED_DAYS" to "Weekdays",
+                                        "EVERY_X_DAYS" to "Every X days"
+                                    ).forEach { (fKey, fLabel) ->
+                                        FilterChip(
+                                            selected = frequencyType == fKey,
+                                            onClick = { frequencyType = fKey },
+                                            label = { Text(fLabel, fontSize = 11.sp) }
+                                        )
+                                    }
+                                }
+                                if (frequencyType == "X_PER_WEEK" || frequencyType == "EVERY_X_DAYS") {
+                                    OutlinedTextField(
+                                        value = frequencyCountText,
+                                        onValueChange = { frequencyCountText = it },
+                                        label = { Text(if (frequencyType == "X_PER_WEEK") "Times per week" else "Repeat every X days") },
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                                if (frequencyType == "SELECTED_DAYS") {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        weekdayChips.forEach { (dayKey, shortLabel) ->
+                                            val isSelected = selectedDays.contains(dayKey)
+                                            Surface(
+                                                onClick = {
+                                                    selectedDays = if (isSelected && selectedDays.size > 1) {
+                                                        selectedDays - dayKey
+                                                    } else {
+                                                        selectedDays + dayKey
+                                                    }
+                                                },
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.surface,
+                                                border = BorderStroke(
+                                                    1.dp,
+                                                    if (isSelected) MaterialTheme.colorScheme.primary
+                                                    else MaterialTheme.colorScheme.outlineVariant
+                                                ),
+                                                modifier = Modifier.weight(1f).height(38.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = shortLabel,
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 12.sp,
+                                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimary
+                                                        else MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text("Schedule", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    // Reminder Section
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        listOf(
-                            "DAILY" to "Daily",
-                            "X_PER_WEEK" to "X/week",
-                            "SELECTED_DAYS" to "Weekdays",
-                            "EVERY_X_DAYS" to "Every X days"
-                        ).forEach { (fKey, fLabel) ->
-                            FilterChip(
-                                selected = frequencyType == fKey,
-                                onClick = { frequencyType = fKey },
-                                label = { Text(fLabel, fontSize = 11.sp) }
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text("Daily Reminder", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            LifeTimePickerField(
+                                time = reminderTime.ifBlank { null },
+                                onTimeSelected = { reminderTime = it },
+                                onClear = { reminderTime = "" },
+                                label = "Reminder Time (Optional)",
+                                placeholder = "No reminder set",
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     }
-                    if (frequencyType == "X_PER_WEEK" || frequencyType == "EVERY_X_DAYS") {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = frequencyCountText,
-                            onValueChange = { frequencyCountText = it },
-                            label = { Text(if (frequencyType == "X_PER_WEEK") "Times per week" else "Every X days") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+
+                // Action Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel")
                     }
-                    if (frequencyType == "SELECTED_DAYS") {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        OutlinedTextField(
-                            value = frequencyDays,
-                            onValueChange = { frequencyDays = it },
-                            label = { Text("Weekdays (MONDAY,WEDNESDAY,FRIDAY)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                    Button(
+                        onClick = {
+                            if (title.isBlank()) {
+                                isTitleError = true
+                                return@Button
+                            }
+                            onSaveV402Config?.invoke(
+                                HabitEditV402Config(
+                                    habitType = habitType,
+                                    unit = if (habitType == "MEASURABLE") unit.trim() else "",
+                                    targetValue = if (habitType == "MEASURABLE") (targetValueText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0) else 1.0,
+                                    targetOperator = if (habitType == "MEASURABLE") targetOperator else "AT_LEAST",
+                                    frequencyType = frequencyType,
+                                    frequencyCount = frequencyCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                                    frequencyDays = if (frequencyType == "SELECTED_DAYS") selectedDays.joinToString(",") else ""
+                                )
+                            )
+                            onSave(
+                                title.trim(),
+                                emoji,
+                                description.trim(),
+                                if (reminderTime.isBlank()) null else reminderTime.trim()
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(if (initialHabit == null) "Create Habit" else "Save Changes")
                     }
                 }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (title.isBlank()) {
-                        isTitleError = true
-                        return@Button
-                    }
-                    onSaveV402Config?.invoke(
-                        HabitEditV402Config(
-                            habitType = habitType,
-                            unit = if (habitType == "MEASURABLE") unit.trim() else "",
-                            targetValue = if (habitType == "MEASURABLE") (targetValueText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0) else 1.0,
-                            targetOperator = if (habitType == "MEASURABLE") targetOperator else "AT_LEAST",
-                            frequencyType = frequencyType,
-                            frequencyCount = frequencyCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
-                            frequencyDays = frequencyDays.trim().uppercase()
-                        )
-                    )
-                    onSave(
-                        title.trim(),
-                        emoji,
-                        description.trim(),
-                        if (reminderTime.isBlank()) null else reminderTime.trim()
-                    )
-                }
-            ) {
-                Text("Save Habit")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
             }
         }
-    )
+    }
 }
 
 /**
