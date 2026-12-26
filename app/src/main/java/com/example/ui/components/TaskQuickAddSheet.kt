@@ -139,6 +139,7 @@ fun TaskQuickAddSheet(
     }
     var unitText by remember { mutableStateOf(initialTask?.unit ?: "") }
     var targetOperator by remember { mutableStateOf(initialTask?.targetOperator ?: "AT_LEAST") }
+    var customStepPresetsText by remember { mutableStateOf(initialTask?.customStepPresets ?: "") }
     var isMedicineEnabled by remember { mutableStateOf(false) }
     var medicationDraft by remember { mutableStateOf<com.example.domain.medication.MedicationItem?>(null) }
     var isSaving by remember { mutableStateOf(false) }
@@ -179,7 +180,8 @@ fun TaskQuickAddSheet(
                 taskType = taskType,
                 unit = if (taskType == "MEASURABLE") unitText.trim() else "",
                 targetValue = if (taskType == "MEASURABLE") (targetValueText.trim().toDoubleOrNull()?.coerceAtLeast(0.01) ?: 1.0) else 1.0,
-                targetOperator = if (taskType == "MEASURABLE") targetOperator else "AT_LEAST"
+                targetOperator = if (taskType == "MEASURABLE") targetOperator else "AT_LEAST",
+                customStepPresets = if (taskType == "MEASURABLE") customStepPresetsText.trim() else ""
             ),
             recurrenceConfig
         )
@@ -622,6 +624,14 @@ fun TaskQuickAddSheet(
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                OutlinedTextField(
+                    value = customStepPresetsText,
+                    onValueChange = { customStepPresetsText = it },
+                    label = { Text("Custom +/- buttons (e.g. 100, 250, 500)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Spacer(modifier = Modifier.height(10.dp))

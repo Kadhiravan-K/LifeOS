@@ -31,8 +31,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`PlayBillingManager` & Scheduler Fixes:** Wrapped `queryProductDetailsAsync` in `suspendCancellableCoroutine`, parsed ISO-8601 `billingPeriod` dynamically, fixed `ReminderScheduler` midnight wrap, preserved `totalPausedDays` in `ObsessionRepository.saveProfile`, and cleared dangling `focus_sessions.obsessionId` on Obsession deletion.
 - **Navigation & Docs Polish:** Assigned distinct Material icons across all 16 customizable `NavigationItem` destinations, removed dormant `PACKAGE_USAGE_STATS` and redundant widget boot filters from `AndroidManifest.xml`, and synced `README.md`, `PRIVACY.md`, `LegalDocuments.kt`, and `BackupRestoreDialog.kt` to Room v29 / 62 entities / 6 themes.
 
+### Added (Room v31 Feature Pass)
+- **Calendar Daily Recurrence Dots Fix (`CalendarScreen.kt`):** Removed the bypass so everyday recurring tasks (`DAILY`, `CUSTOM/DAYS/interval=1`, `WEEKLY` with all 7 days) no longer clutter weekly/monthly calendar views with indicator dots.
+- **Sleep Auto-Detect Block & Timeline Selectors (`UsageStatsSleepEstimator.kt`, `SleepRangeSelectors.kt`, `RechargeAndSleepScreen.kt`):** Added toggleable vertical **Block View** (Google Calendar-style screen-on blocks with draggable Bed/Wake handles) and horizontal **Timeline Chart View** (`RangeSlider`) to handle brief midnight wake-ups.
+- **Custom Parallel Challenges (`V31Entities.kt`, `CustomChallengesSection.kt`, `ChallengeScreen.kt`):** Added `custom_challenges` table and UI selector bar allowing multiple parallel active challenges (21-day, 30-day, 75-day, or custom dates & rules).
+- **Measurable Tasks & Custom `+/-` Step Presets (`TaskMeasurableControls.kt`, `TaskQuickAddSheet.kt`, `TaskAdvancedEditorSheet.kt`):** Added `tasks.customStepPresets` (e.g. `100, 250, 500` rendering matching `-X`/`+X` buttons) and full `Checkbox / Value & Unit` editing in both Quick Add and New/Edit Task sheets.
+- **Habit Master Integration (`HabitsScreen.kt`, `Modals.kt`):** Embedded compact Daily Hydration and Sleep Tracker summary cards inside Habit Master (while keeping them in their original screens) and added habit type/target/unit/operator/schedule editing directly inside `HabitEditModal`.
+- **Obsession Mode — Record Breaker (`V31Entities.kt`, `RecordBreakerSection.kt`, `ObsessionScreen.kt`):** Added `record_breakers` table and precision sports stopwatch (name, emoji, optional Task/Habit/Challenge link, Start/Pause/Lap/Save PR/Reset) with optional on-device Android `SpeechRecognizer` voice commands (`RECORD_AUDIO` disclosed in `PRIVACY.md` and `LegalDocuments.kt`).
+- **Backup & Restore v31 (64 Entities):** Added `custom_challenges`, `record_breakers`, and `tasks.customStepPresets` to `DataExportImportManager` (`DATABASE_VERSION = 31`, `ALL_ENTITY_KEYS.size = 64`).
+
 ### Verification
-- `testDebugUnitTest`: **102 suites, 822 tests, 0 failures, 0 errors, 0 skipped** (including `EgmReviewFixesUnitTest`, `EgmStructuralFixesUnitTest`, `EgmSchemaHardeningUnitTest`, `ObsessionModeUnitTest`, `V402UiIntegrationUnitTest`, `V402ModulesAndMigrationUnitTest`, and `Release4BackupRestoreV2UnitTest`).
+- `testDebugUnitTest`: **104 suites, 830 tests, 0 failures, 0 errors, 0 skipped** (including `V31FeaturesAndMigrationUnitTest`).
+- `compileDebugAndroidTestKotlin`: **PASS**
+- `lintDebug`: **0 errors, 82 warnings** (43 filtered by baseline)
+- `lintRelease`: **0 errors, 80 warnings** (40 filtered by baseline)
+- `assembleDebug`: **PASS** (`30,677,992` bytes, SHA-256 `FE46D977ECE660A59780E2725812E062481DFA4A5CDE2FC21A539D63D17C58F6`)
+- `assembleRelease`: **PASS** (`6,011,064` bytes, SHA-256 `FA2C5230EC3CB529CFF0FE90935B8D5BD7EC0942486140DAD355ADDFDFAD81E2`)
+- Physical-device QA: **NOT RUN** (no device/emulator attached).
 - `compileDebugAndroidTestKotlin`, `lintDebug`, `lintRelease`: **PASSED** (`0` errors, `83` warnings, `40` baseline-filtered — `66` stale baseline entries).
 - `assembleDebug`: `31,477,488` bytes (`SHA-256: 012A9C52BF1AC242D96705CB552554CA8705C01DF27D89F79E38F99B9B876D03`).
 - `assembleRelease` (R8): `5,937,324` bytes (`SHA-256: 7F175E52FAC4EA261AACD15F4A6A6C93B36C642E33FF84670AFBEAB5211CF5EC`).

@@ -589,7 +589,8 @@ class TaskRepository(
             unit = unit,
             targetValue = targetValue,
             targetOperator = targetOperator,
-            dailyValuesJson = dailyValuesJson
+            dailyValuesJson = dailyValuesJson,
+            customStepPresets = customStepPresets
         )
     }
 
@@ -637,7 +638,8 @@ class TaskRepository(
             unit = unit,
             targetValue = targetValue,
             targetOperator = targetOperator,
-            dailyValuesJson = dailyValuesJson
+            dailyValuesJson = dailyValuesJson,
+            customStepPresets = customStepPresets
         )
     }
 

@@ -61,7 +61,9 @@ data class TaskEntity(
     val unit: String = "",
     val targetValue: Double = 1.0,
     val targetOperator: String = "AT_LEAST", // "AT_LEAST", "AT_MOST", "EXACT"
-    val dailyValuesJson: String = "{}" // JSON map "YYYY-MM-DD" -> numeric value
+    val dailyValuesJson: String = "{}", // JSON map "YYYY-MM-DD" -> numeric value
+    // v4.0.4 Custom +/- quick-step presets for measurable tasks (e.g. "100,250,500")
+    val customStepPresets: String = ""
 )
 
 @Entity(

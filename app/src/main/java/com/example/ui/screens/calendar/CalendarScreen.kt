@@ -129,23 +129,20 @@ fun CalendarScreen(
             .filter { it.isNotBlank() }
             .toSet()
     }
-    val datesWithTasks = if (uiState.datesWithTasks.isNotEmpty()) {
-        uiState.datesWithTasks
-    } else {
-        remember(allTasksList, visibleDates) {
-            // Issue #7: Filter out daily recurring background tasks from calendar dots
-            val indicatorTasks = allTasksList.filter { task ->
-                if (task.isArchived) return@filter false
-                val isDailyRecurring = task.recurrenceType == RecurrenceType.DAILY ||
-                        (task.recurrenceType == RecurrenceType.CUSTOM && task.recurrenceUnit.equals("DAYS", ignoreCase = true) && task.recurrenceInterval == 1)
-                !isDailyRecurring
-            }
-            visibleDates.filter { dateIso ->
-                indicatorTasks.any { task ->
-                    RecurrenceEngine.isTaskScheduledOnDate(task, dateIso)
-                }
-            }.toSet()
+    val datesWithTasks = remember(allTasksList, visibleDates) {
+        // Filter out every-day repeated tasks so weekly/monthly calendar dots only highlight distinct dates
+        val indicatorTasks = allTasksList.filter { task ->
+            if (task.isArchived) return@filter false
+            val isDailyRecurring = task.recurrenceType == RecurrenceType.DAILY ||
+                (task.recurrenceType == RecurrenceType.CUSTOM && task.recurrenceUnit.equals("DAYS", ignoreCase = true) && task.recurrenceInterval == 1) ||
+                (task.recurrenceType == RecurrenceType.WEEKLY && task.recurrenceDaysOfWeek.toSet().size >= 7)
+            !isDailyRecurring
         }
+        visibleDates.filter { dateIso ->
+            indicatorTasks.any { task ->
+                RecurrenceEngine.isTaskScheduledOnDate(task, dateIso)
+            }
+        }.toSet()
     }
 
     val datesWithRecurringTasks = remember(allTasksList, visibleDates) {

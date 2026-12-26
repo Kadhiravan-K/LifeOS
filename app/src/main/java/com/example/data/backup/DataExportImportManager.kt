@@ -88,7 +88,7 @@ object DataExportImportManager {
 
     const val BACKUP_FORMAT_VERSION = 2
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
-    const val DATABASE_VERSION = 30
+    const val DATABASE_VERSION = 31
     const val MAX_BACKUP_SIZE_BYTES = 50_000_000
 
     /**
@@ -158,6 +158,9 @@ object DataExportImportManager {
         "obsession_profiles",
         "obsession_commitments",
         "obsession_milestones",
+        // Room v31 entities
+        "custom_challenges",
+        "record_breakers",
         "focus_sessions",
         "mobile_recharges",
         "saved_task_filters",
@@ -296,6 +299,7 @@ object DataExportImportManager {
                 put("targetValue", t.targetValue)
                 put("targetOperator", t.targetOperator)
                 put("dailyValuesJson", t.dailyValuesJson)
+                put("customStepPresets", t.customStepPresets)
             })
         }
         root.put("tasks", tasksArr)
@@ -1341,6 +1345,8 @@ object DataExportImportManager {
                 database.obsessionDao().clearAllMilestones()
                 database.obsessionDao().clearAllCommitments()
                 database.obsessionDao().clearAllProfiles()
+                database.customChallengeDao().clearAll()
+                database.recordBreakerDao().clearAll()
                 database.sleepLogDao().clearAllSleepLogs()
                 database.mobileRechargeDao().clearAllRecharges()
                 database.streakFreezeDao().clearAllTransactions()
@@ -1776,7 +1782,8 @@ object DataExportImportManager {
                             unit = obj.optString("unit", ""),
                             targetValue = obj.optDouble("targetValue", 1.0),
                             targetOperator = obj.optString("targetOperator", "AT_LEAST"),
-                            dailyValuesJson = obj.optString("dailyValuesJson", "{}")
+                            dailyValuesJson = obj.optString("dailyValuesJson", "{}"),
+                            customStepPresets = obj.optString("customStepPresets", "")
                         ))
                     }
                     database.taskDao().insertTasks(list)
@@ -2961,6 +2968,37 @@ object DataExportImportManager {
                 })
             }
         })
+
+        // Room v31: custom_challenges & record_breakers
+        val customChallenges = database.customChallengeDao().getAllChallengesList()
+        entityCounts["custom_challenges"] = customChallenges.size
+        root.put("custom_challenges", JSONArray().apply {
+            customChallenges.forEach { c ->
+                put(JSONObject().apply {
+                    put("id", c.id); put("profileId", c.profileId); put("title", c.title)
+                    put("emoji", c.emoji); put("startDateIso", c.startDateIso)
+                    put("targetDays", c.targetDays); put("status", c.status)
+                    put("rulesJson", c.rulesJson); put("dailyLogsJson", c.dailyLogsJson)
+                    put("createdAt", c.createdAt); put("updatedAt", c.updatedAt)
+                })
+            }
+        })
+
+        val recordBreakers = database.recordBreakerDao().getAllRecordsList()
+        entityCounts["record_breakers"] = recordBreakers.size
+        root.put("record_breakers", JSONArray().apply {
+            recordBreakers.forEach { rb ->
+                put(JSONObject().apply {
+                    put("id", rb.id); put("profileId", rb.profileId); put("name", rb.name)
+                    put("emoji", rb.emoji); put("bestDurationMs", rb.bestDurationMs)
+                    put("lastDurationMs", rb.lastDurationMs); put("totalAttempts", rb.totalAttempts)
+                    put("historyJson", rb.historyJson)
+                    put("linkedEntityType", rb.linkedEntityType ?: JSONObject.NULL)
+                    put("linkedEntityId", rb.linkedEntityId ?: JSONObject.NULL)
+                    put("createdAt", rb.createdAt); put("updatedAt", rb.updatedAt)
+                })
+            }
+        })
     }
 
     private suspend fun restoreV402Entities(database: AppDatabase, root: JSONObject) {
@@ -3204,6 +3242,48 @@ object DataExportImportManager {
                 }
             }
             database.obsessionDao().insertMilestones(list)
+        }
+
+        // Room v31: custom_challenges & record_breakers
+        root.optJSONArray("custom_challenges")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(com.example.data.local.entities.CustomChallengeEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        title = o.getString("title"), emoji = o.optString("emoji", "🔥"),
+                        startDateIso = o.optString("startDateIso", ""),
+                        targetDays = o.optInt("targetDays", 21),
+                        status = o.optString("status", "ACTIVE"),
+                        rulesJson = o.optString("rulesJson", "[]"),
+                        dailyLogsJson = o.optString("dailyLogsJson", "{}"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.customChallengeDao().insertChallenges(list)
+        }
+
+        root.optJSONArray("record_breakers")?.let { arr ->
+            val list = buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    add(com.example.data.local.entities.RecordBreakerEntity(
+                        id = o.optLong("id", 0L), profileId = o.optLong("profileId", 1L),
+                        name = o.getString("name"), emoji = o.optString("emoji", "⏱️"),
+                        bestDurationMs = o.optLong("bestDurationMs", 0L),
+                        lastDurationMs = o.optLong("lastDurationMs", 0L),
+                        totalAttempts = o.optInt("totalAttempts", 0),
+                        historyJson = o.optString("historyJson", "[]"),
+                        linkedEntityType = if (o.isNull("linkedEntityType")) null else o.optString("linkedEntityType"),
+                        linkedEntityId = if (o.isNull("linkedEntityId")) null else o.optLong("linkedEntityId"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis())
+                    ))
+                }
+            }
+            database.recordBreakerDao().insertRecords(list)
         }
     }
 }

@@ -80,7 +80,7 @@ LifeOS is designed from the ground up around user sovereignty, digital privacy, 
 - 100% On-Device Processing: Everything you enter stays on your local device.
 
 2. WHAT DATA IS STORED ON YOUR DEVICE
-LifeOS creates local records in your device's private sandboxed SQLite database (Room v30) and DataStore preferences:
+LifeOS creates local records in your device's private sandboxed SQLite database (Room v31) and DataStore preferences:
 - Task items, descriptions, due dates, and recurrence rules.
 - Habits, streaks, challenge progress, and water intake logs.
 - Medication names, dosage instructions, times, and adherence logs.
@@ -96,6 +96,7 @@ LifeOS requests Android permissions solely for essential local functionality and
 - RECEIVE_BOOT_COMPLETED: Used to restore local reminders, scheduled reports, and widgets after device reboot or app update.
 - VIBRATE: Used to provide tactile feedback for completions, alarms, and task toggles.
 - PACKAGE_USAGE_STATS (Optional / Opt-in): Used strictly on-device when you explicitly enable Auto-Detect Sleep from Phone Screen Time to find your longest overnight phone-inactivity gap and propose an estimated sleep window for your review and confirmation. Never uploaded or shared.
+- RECORD_AUDIO (Optional / Opt-in): Used strictly on-device when you tap the microphone button in Obsession Mode → Record Breaker to control the sports stopwatch hands-free via Android SpeechRecognizer ("start", "pause", "stop", "lap", "reset"). Never recorded, saved, or uploaded.
 - Storage / Document Picker: Invoked via Android Storage Access Framework (SAF) when you export or restore local JSON backups (SHA-256 verified, stored unencrypted unless secured by your storage medium).
 
 4. NETWORK ACCESS

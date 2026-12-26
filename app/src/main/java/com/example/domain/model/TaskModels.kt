@@ -252,5 +252,6 @@ data class TaskItem(
     val unit: String = "",
     val targetValue: Double = 1.0,
     val targetOperator: String = "AT_LEAST",
-    val dailyValuesJson: String = "{}"
+    val dailyValuesJson: String = "{}",
+    val customStepPresets: String = ""
 )

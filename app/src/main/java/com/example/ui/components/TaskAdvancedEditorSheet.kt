@@ -136,6 +136,15 @@ fun TaskAdvancedEditorSheet(
     var selectedProjectId by remember { mutableStateOf<Long?>(task?.projectId) }
     var selectedLabelIds by remember { mutableStateOf<Set<Long>>(task?.labels?.map { it.id }?.toSet() ?: emptySet()) }
     var isQuickReminder by remember { mutableStateOf(task?.isQuickReminder ?: false) }
+    // Measurable task state (CHECKBOX = classic yes/no, MEASURABLE = value + custom unit + custom +/- presets)
+    var taskType by remember { mutableStateOf(task?.taskType ?: "CHECKBOX") }
+    var targetValueText by remember {
+        val initial = task?.targetValue ?: 1.0
+        mutableStateOf(if (initial % 1.0 == 0.0) initial.toLong().toString() else initial.toString())
+    }
+    var unitText by remember { mutableStateOf(task?.unit ?: "") }
+    var targetOperator by remember { mutableStateOf(task?.targetOperator ?: "AT_LEAST") }
+    var customStepPresetsText by remember { mutableStateOf(task?.customStepPresets ?: "") }
     var isMedicineEnabled by remember { mutableStateOf(false) }
     val decodedNotesWithLinks = remember(task?.notes) {
         com.example.domain.model.TaskLinksStorage.decode(task?.notes.orEmpty())
@@ -330,7 +339,12 @@ fun TaskAdvancedEditorSheet(
                                 labels = selectedLabels,
                                 isReminderEnabled = remindersList.isNotEmpty(),
                                 isQuickReminder = isQuickReminder,
-                                reminders = remindersList
+                                reminders = remindersList,
+                                taskType = taskType,
+                                unit = if (taskType == "MEASURABLE") unitText.trim() else "",
+                                targetValue = if (taskType == "MEASURABLE") (targetValueText.trim().toDoubleOrNull()?.coerceAtLeast(0.01) ?: 1.0) else 1.0,
+                                targetOperator = if (taskType == "MEASURABLE") targetOperator else "AT_LEAST",
+                                customStepPresets = if (taskType == "MEASURABLE") customStepPresetsText.trim() else ""
                             )
                             if (onSaveTaskWithMedication != null) {
                                 onSaveTaskWithMedication(updatedTask, if (isMedicineEnabled) medicationDraft else null)
@@ -678,6 +692,93 @@ fun TaskAdvancedEditorSheet(
                                 Text("Pick Time")
                             }
                         }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
+
+            // SECTION: Task Type (Checkbox vs Measurable Value & Unit + Custom +/- Presets)
+            Text("Task Type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = taskType == "CHECKBOX",
+                    onClick = { taskType = "CHECKBOX" },
+                    label = { Text("☑ Checkbox") }
+                )
+                FilterChip(
+                    selected = taskType == "MEASURABLE",
+                    onClick = { taskType = "MEASURABLE" },
+                    label = { Text("📏 Value & Unit") }
+                )
+            }
+            if (taskType == "MEASURABLE") {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = targetValueText,
+                                onValueChange = { targetValueText = it },
+                                label = { Text("Target") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = unitText,
+                                onValueChange = { unitText = it },
+                                label = { Text("Unit (ml, qty…)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("ml", "L", "qty", "pages", "mins", "hrs", "km", "glasses", "reps").forEach { preset ->
+                                FilterChip(
+                                    selected = unitText.equals(preset, ignoreCase = true),
+                                    onClick = { unitText = preset },
+                                    label = { Text(preset, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "AT_LEAST" to "≥ At least",
+                                "AT_MOST" to "≤ At most",
+                                "EXACT" to "= Exact"
+                            ).forEach { (opKey, opLabel) ->
+                                FilterChip(
+                                    selected = targetOperator == opKey,
+                                    onClick = { targetOperator = opKey },
+                                    label = { Text(opLabel, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = customStepPresetsText,
+                            onValueChange = { customStepPresetsText = it },
+                            label = { Text("Custom +/- buttons (e.g. 100, 250, 500)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }

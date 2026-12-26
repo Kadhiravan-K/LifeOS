@@ -91,6 +91,7 @@ fun ChallengeScreen(
     var showPresetsDialog by remember { mutableStateOf(false) }
     val showDatesChallenge by viewModel.heatmapShowDatesChallenge.collectAsStateWithLifecycle()
     val activeProfile by viewModel.activeProfileFlow.collectAsStateWithLifecycle()
+    val activeProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
     val isResettingChallenge by viewModel.isResettingChallenge.collectAsStateWithLifecycle()
     var selectedDayNumber by remember(challenge.currentDayNumber, challenge.createdAt, challenge.startDateIso) {
         mutableStateOf(challenge.currentDayNumber)
@@ -155,6 +156,11 @@ fun ChallengeScreen(
                 Text("Presets", fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // Parallel Custom Challenges (21-day, 30-day, 75-day, custom dates & rules)
+        CustomChallengesSection(profileId = activeProfileId)
 
         Spacer(modifier = Modifier.height(14.dp))
 

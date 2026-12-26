@@ -1,6 +1,8 @@
 package com.example.ui.screens.tasks
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -42,13 +44,17 @@ fun MeasurableTaskCardFooter(
     val isMet = HabitV402Engine.isTargetMet(HabitType.MEASURABLE, operator, task.targetValue, currentVal)
     val unitLabel = task.unit.trim()
 
-    val step = remember(task.targetValue, unitLabel) {
-        when {
-            unitLabel.equals("ml", ignoreCase = true) || task.targetValue >= 500.0 -> 250.0
-            task.targetValue >= 100.0 -> 10.0
-            task.targetValue >= 20.0 -> 5.0
-            else -> 1.0
-        }
+    val stepPresets = remember(task.customStepPresets, task.targetValue, unitLabel) {
+        val parsed = parseStepPresets(task.customStepPresets)
+        if (parsed.isNotEmpty()) parsed
+        else listOf(
+            when {
+                unitLabel.equals("ml", ignoreCase = true) || task.targetValue >= 500.0 -> 250.0
+                task.targetValue >= 100.0 -> 10.0
+                task.targetValue >= 20.0 -> 5.0
+                else -> 1.0
+            }
+        )
     }
 
     var showValueDialog by remember { mutableStateOf(false) }
@@ -71,7 +77,19 @@ fun MeasurableTaskCardFooter(
                     fontWeight = FontWeight.SemiBold,
                     color = if (isMet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(
+                    onClick = { showValueDialog = true },
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Text("Set", fontSize = 11.sp)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                stepPresets.forEach { step ->
                     if (currentVal > 0.0) {
                         FilledTonalButton(
                             onClick = { scope.launch { v402Repository.recordTaskValue(task.id, dateIso, (currentVal - step).coerceAtLeast(0.0)) } },
@@ -87,13 +105,6 @@ fun MeasurableTaskCardFooter(
                         modifier = Modifier.height(28.dp)
                     ) {
                         Text("+${fmtNum(step)}", fontSize = 11.sp)
-                    }
-                    OutlinedButton(
-                        onClick = { showValueDialog = true },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(28.dp)
-                    ) {
-                        Text("Set", fontSize = 11.sp)
                     }
                 }
             }
@@ -137,4 +148,13 @@ fun MeasurableTaskCardFooter(
 private fun fmtNum(v: Double): String {
     return if (v % 1.0 == 0.0) v.toLong().toString()
     else String.format(Locale.US, "%.1f", v)
+}
+
+internal fun parseStepPresets(raw: String): List<Double> {
+    if (raw.isBlank()) return emptyList()
+    return raw.split(',', ';', ' ')
+        .mapNotNull { it.trim().toDoubleOrNull() }
+        .filter { it > 0.0 && it.isFinite() }
+        .distinct()
+        .take(5)
 }

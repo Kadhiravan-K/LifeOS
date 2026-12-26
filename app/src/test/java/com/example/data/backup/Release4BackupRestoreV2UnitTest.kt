@@ -118,6 +118,16 @@ class Release4BackupRestoreV2UnitTest {
                 profileId = 1L, obsessionId = obsId, title = "Seeded Milestone"
             )
         )
+        sourceDb.customChallengeDao().insertChallenge(
+            com.example.data.local.entities.CustomChallengeEntity(
+                profileId = 1L, title = "21-Day Seed", emoji = "🔥", startDateIso = "2026-12-01", targetDays = 21
+            )
+        )
+        sourceDb.recordBreakerDao().insertRecord(
+            com.example.data.local.entities.RecordBreakerEntity(
+                profileId = 1L, name = "Plank", emoji = "💪", bestDurationMs = 90_000L
+            )
+        )
 
         // 2. Export Database to Backup v2
         val exportedJson = DataExportImportManager.exportAllData(sourceDb)
@@ -128,7 +138,7 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(2, root.getInt("version"))
         assertEquals(2, root.getInt("formatVersion"))
         assertEquals("4.0.2", root.getString("appVersion"))
-        assertEquals(30, root.getInt("databaseVersion"))
+        assertEquals(31, root.getInt("databaseVersion"))
         assertTrue("Export must contain metadata block", root.has("metadata"))
 
         val metadata = root.getJSONObject("metadata")
@@ -144,7 +154,7 @@ class Release4BackupRestoreV2UnitTest {
         assertEquals(false, summary.isLegacy)
 
         // Verify all 40 legacy + 11 v20-v26 + 8 v27 + 3 v28 entities (62 total) counted in summary
-        assertEquals(62, DataExportImportManager.ALL_ENTITY_KEYS.size)
+        assertEquals(64, DataExportImportManager.ALL_ENTITY_KEYS.size)
         DataExportImportManager.ALL_ENTITY_KEYS.forEach { key ->
             assertTrue("Entity count for '$key' must exist in summary", summary.entityCounts.containsKey(key))
             assertTrue("Entity count for '$key' must be > 0", summary.entityCounts[key]!! > 0)

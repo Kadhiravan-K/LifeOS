@@ -15,6 +15,15 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
+ * Active phone screen-on interval mapped into the 16-hour overnight window (20:00 → 12:00).
+ * [startOffsetMinutes] and [endOffsetMinutes] are minutes after 20:00 (range 0..960).
+ */
+data class ActiveScreenBlock(
+    val startOffsetMinutes: Int,
+    val endOffsetMinutes: Int
+)
+
+/**
  * Result of a local, offline UsageStatsManager inactivity scan.
  * ALWAYS treated as an UNCONFIRMED ESTIMATE requiring explicit user review & confirmation
  * before being persisted as a SleepLogEntity with source = "USAGE_ESTIMATE_CONFIRMED".
@@ -25,10 +34,28 @@ data class SleepInactivityEstimate(
     val estimatedWakeTimeIso: String,
     val inactiveDurationMinutes: Int,
     val activeScreenMinutesInWindow: Int = 0,
-    val disclaimer: String = "Estimated from phone inactivity only — NOT confirmed sleep. Review and edit before saving."
+    val activeBlocks: List<ActiveScreenBlock> = emptyList(),
+    val disclaimer: String = "Estimated from phone inactivity only — NOT confirmed sleep. Drag handles to adjust, then review & save."
 )
 
 object UsageStatsSleepEstimator {
+
+    const val WINDOW_TOTAL_MINUTES = 16 * 60 // 20:00 -> 12:00 = 960 minutes
+
+    fun offsetMinutesToTimeIso(offsetMinutes: Int): String {
+        val clamped = offsetMinutes.coerceIn(0, WINDOW_TOTAL_MINUTES)
+        val totalMinsOfDay = (20 * 60 + clamped) % (24 * 60)
+        val h = totalMinsOfDay / 60
+        val m = totalMinsOfDay % 60
+        return String.format(java.util.Locale.US, "%02d:%02d", h, m)
+    }
+
+    fun timeIsoToOffsetMinutes(timeIso: String): Int {
+        val t = runCatching { LocalTime.parse(timeIso) }.getOrNull() ?: return 180
+        val mins = t.hour * 60 + t.minute
+        return if (mins >= 20 * 60) (mins - 20 * 60).coerceIn(0, WINDOW_TOTAL_MINUTES)
+        else (mins + 4 * 60).coerceIn(0, WINDOW_TOTAL_MINUTES)
+    }
 
     fun hasUsageAccessPermission(context: Context): Boolean {
         return try {
@@ -64,8 +91,7 @@ object UsageStatsSleepEstimator {
 
     /**
      * Scans the previous evening (20:00) through morning (12:00) window locally using
-     * [UsageStatsManager] to find the longest continuous phone-inactivity gap (minimum 3 hours).
-     * Returns null if permission is missing, revoked, or no qualifying gap exists.
+     * [UsageStatsManager] to find both active screen blocks and the longest inactivity gap.
      */
     fun estimateLastNightWindow(
         context: Context,
@@ -84,6 +110,7 @@ object UsageStatsSleepEstimator {
         if (windowEndMs <= windowStartMs) return null
 
         val activityTimestamps = mutableListOf<Long>()
+        val blocks = mutableListOf<ActiveScreenBlock>()
         var screenOnStart: Long? = null
         var activeMs = 0L
 
@@ -106,6 +133,9 @@ object UsageStatsSleepEstimator {
                         val start = screenOnStart
                         if (start != null && event.timeStamp > start) {
                             activeMs += (event.timeStamp - start)
+                            val sOff = ((start - windowStartMs) / 60_000L).toInt().coerceIn(0, WINDOW_TOTAL_MINUTES)
+                            val eOff = ((event.timeStamp - windowStartMs) / 60_000L).toInt().coerceIn(sOff + 1, WINDOW_TOTAL_MINUTES)
+                            blocks.add(ActiveScreenBlock(sOff, eOff))
                         }
                         screenOnStart = null
                     }
@@ -114,13 +144,17 @@ object UsageStatsSleepEstimator {
             val finalStart = screenOnStart
             if (finalStart != null && windowEndMs > finalStart) {
                 activeMs += (windowEndMs - finalStart)
+                val sOff = ((finalStart - windowStartMs) / 60_000L).toInt().coerceIn(0, WINDOW_TOTAL_MINUTES)
+                val eOff = ((windowEndMs - windowStartMs) / 60_000L).toInt().coerceIn(sOff + 1, WINDOW_TOTAL_MINUTES)
+                blocks.add(ActiveScreenBlock(sOff, eOff))
             }
             val activeMinutes = (activeMs / 60_000L).toInt().coerceAtLeast(0)
             estimateFromTimestamps(
                 timestamps = activityTimestamps,
                 wakeDateIso = wakeDate.toString(),
                 zoneId = zoneId,
-                activeScreenMinutesInWindow = activeMinutes
+                activeScreenMinutesInWindow = activeMinutes,
+                activeBlocks = blocks
             )
         } catch (_: Exception) {
             null
@@ -135,7 +169,8 @@ object UsageStatsSleepEstimator {
         wakeDateIso: String,
         zoneId: ZoneId = ZoneId.systemDefault(),
         minGapMinutes: Int = 180,
-        activeScreenMinutesInWindow: Int = 0
+        activeScreenMinutesInWindow: Int = 0,
+        activeBlocks: List<ActiveScreenBlock> = emptyList()
     ): SleepInactivityEstimate? {
         val sorted = timestamps.distinct().sorted()
         if (sorted.size < 2) return null
@@ -163,7 +198,8 @@ object UsageStatsSleepEstimator {
             estimatedBedTimeIso = bedTime,
             estimatedWakeTimeIso = wakeTime,
             inactiveDurationMinutes = gapMinutes,
-            activeScreenMinutesInWindow = activeScreenMinutesInWindow
+            activeScreenMinutesInWindow = activeScreenMinutesInWindow,
+            activeBlocks = activeBlocks
         )
     }
 }

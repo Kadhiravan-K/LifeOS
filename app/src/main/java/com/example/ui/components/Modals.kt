@@ -623,18 +623,42 @@ fun TaskEditModal(
     )
 }
 
+data class HabitEditV402Config(
+    val habitType: String = "BINARY",
+    val unit: String = "",
+    val targetValue: Double = 1.0,
+    val targetOperator: String = "AT_LEAST",
+    val frequencyType: String = "DAILY",
+    val frequencyCount: Int = 1,
+    val frequencyDays: String = ""
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HabitEditModal(
     initialHabit: HabitItem? = null,
+    initialV402Config: HabitEditV402Config? = null,
     onDismiss: () -> Unit,
-    onSave: (title: String, emoji: String, description: String, reminderTime: String?) -> Unit
+    onSave: (title: String, emoji: String, description: String, reminderTime: String?) -> Unit,
+    onSaveV402Config: ((HabitEditV402Config) -> Unit)? = null
 ) {
     var title by remember { mutableStateOf(initialHabit?.title ?: "") }
     var emoji by remember { mutableStateOf(initialHabit?.emoji ?: "✨") }
     var description by remember { mutableStateOf(initialHabit?.description ?: "") }
     var reminderTime by remember { mutableStateOf(initialHabit?.reminderTime ?: "") }
     var isTitleError by remember { mutableStateOf(false) }
+
+    // v4.0.2 habit type, measurement & schedule configuration
+    var habitType by remember { mutableStateOf(initialV402Config?.habitType ?: "BINARY") }
+    var unit by remember { mutableStateOf(initialV402Config?.unit ?: "") }
+    var targetValueText by remember {
+        val v = initialV402Config?.targetValue ?: 1.0
+        mutableStateOf(if (v == v.toLong().toDouble()) v.toLong().toString() else v.toString())
+    }
+    var targetOperator by remember { mutableStateOf(initialV402Config?.targetOperator ?: "AT_LEAST") }
+    var frequencyType by remember { mutableStateOf(initialV402Config?.frequencyType ?: "DAILY") }
+    var frequencyCountText by remember { mutableStateOf((initialV402Config?.frequencyCount ?: 1).toString()) }
+    var frequencyDays by remember { mutableStateOf(initialV402Config?.frequencyDays ?: "") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -707,6 +731,98 @@ fun HabitEditModal(
                     placeholder = "No reminder set",
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (onSaveV402Config != null) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text("Habit Type", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf("BINARY" to "Yes / No", "NEGATIVE" to "Avoidance", "MEASURABLE" to "Measurable").forEach { (key, label) ->
+                            FilterChip(
+                                selected = habitType == key,
+                                onClick = { habitType = key },
+                                label = { Text(label, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+
+                    if (habitType == "MEASURABLE") {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = targetValueText,
+                                onValueChange = { targetValueText = it },
+                                label = { Text("Target") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                            OutlinedTextField(
+                                value = unit,
+                                onValueChange = { unit = it },
+                                label = { Text("Unit (ml, min…)") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("AT_LEAST" to "≥ At least", "AT_MOST" to "≤ At most", "EXACT" to "= Exact").forEach { (opKey, opLabel) ->
+                                FilterChip(
+                                    selected = targetOperator == opKey,
+                                    onClick = { targetOperator = opKey },
+                                    label = { Text(opLabel, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Schedule", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        listOf(
+                            "DAILY" to "Daily",
+                            "X_PER_WEEK" to "X/week",
+                            "SELECTED_DAYS" to "Weekdays",
+                            "EVERY_X_DAYS" to "Every X days"
+                        ).forEach { (fKey, fLabel) ->
+                            FilterChip(
+                                selected = frequencyType == fKey,
+                                onClick = { frequencyType = fKey },
+                                label = { Text(fLabel, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                    if (frequencyType == "X_PER_WEEK" || frequencyType == "EVERY_X_DAYS") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = frequencyCountText,
+                            onValueChange = { frequencyCountText = it },
+                            label = { Text(if (frequencyType == "X_PER_WEEK") "Times per week" else "Every X days") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    if (frequencyType == "SELECTED_DAYS") {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        OutlinedTextField(
+                            value = frequencyDays,
+                            onValueChange = { frequencyDays = it },
+                            label = { Text("Weekdays (MONDAY,WEDNESDAY,FRIDAY)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
             }
         },
         confirmButton = {
@@ -716,6 +832,17 @@ fun HabitEditModal(
                         isTitleError = true
                         return@Button
                     }
+                    onSaveV402Config?.invoke(
+                        HabitEditV402Config(
+                            habitType = habitType,
+                            unit = if (habitType == "MEASURABLE") unit.trim() else "",
+                            targetValue = if (habitType == "MEASURABLE") (targetValueText.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 1.0) else 1.0,
+                            targetOperator = if (habitType == "MEASURABLE") targetOperator else "AT_LEAST",
+                            frequencyType = frequencyType,
+                            frequencyCount = frequencyCountText.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+                            frequencyDays = frequencyDays.trim().uppercase()
+                        )
+                    )
                     onSave(
                         title.trim(),
                         emoji,

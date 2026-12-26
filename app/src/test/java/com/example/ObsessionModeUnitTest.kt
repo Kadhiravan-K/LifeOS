@@ -285,8 +285,8 @@ class ObsessionModeUnitTest {
             )
         )
 
-        assertEquals(30, DataExportImportManager.DATABASE_VERSION)
-        assertEquals(62, DataExportImportManager.ALL_ENTITY_KEYS.size)
+        assertEquals(31, DataExportImportManager.DATABASE_VERSION)
+        assertEquals(64, DataExportImportManager.ALL_ENTITY_KEYS.size)
 
         val json = DataExportImportManager.exportAllData(db)
         val validation = DataExportImportManager.validateBackup(json)

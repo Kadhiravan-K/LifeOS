@@ -299,8 +299,8 @@ class V402ModulesAndMigrationUnitTest {
     // 8. Backup & Restore v27 Round-Trip Test (all 59 entities)
     @Test
     fun backupRestore_v27_preservesAllNewV402Entities() = runBlocking {
-        assertEquals(30, DataExportImportManager.DATABASE_VERSION)
-        assertEquals(62, DataExportImportManager.ALL_ENTITY_KEYS.size)
+        assertEquals(31, DataExportImportManager.DATABASE_VERSION)
+        assertEquals(64, DataExportImportManager.ALL_ENTITY_KEYS.size)
 
         v402Repo.saveTaskFilter(SavedTaskFilterEntity(profileId = 1L, name = "Urgent Work", isPinned = true))
         val listId = v402Repo.saveShoppingList(ShoppingListEntity(profileId = 1L, name = "Groceries", budgetLimit = 1000.0))

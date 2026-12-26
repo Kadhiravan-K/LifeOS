@@ -142,9 +142,12 @@ fun ObsessionScreen(
                 .padding(horizontal = 16.dp)
         ) {
             if (profiles.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Card(
                         shape = RoundedCornerShape(18.dp),
@@ -173,6 +176,9 @@ fun ObsessionScreen(
                             }
                         }
                     }
+
+                    // Always-accessible Record Breaker sports stopwatch
+                    RecordBreakerSection(profileId = activeProfileId)
                 }
             } else {
                 // Profile selector strip
@@ -524,6 +530,11 @@ fun ObsessionScreen(
                                 )
                             }
                         }
+                    }
+
+                    // 5b. Record Breaker Sports Stopwatch (Voice + Manual)
+                    item {
+                        RecordBreakerSection(profileId = activeProfileId)
                     }
 
                     // 6. Deterministic Insights

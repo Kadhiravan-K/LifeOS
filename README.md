@@ -5,9 +5,9 @@
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-purple.svg)](https://kotlinlang.org)
 [![Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-blue.svg)](https://developer.android.com/jetpack/compose)
 [![Privacy](https://img.shields.io/badge/Privacy-Local--First-success.svg)](PRIVACY.md)
-[![Database](https://img.shields.io/badge/Room%20DB-v30%20SQLite-orange.svg)](app/src/main/java/com/example/data/local/AppDatabase.kt)
+[![Database](https://img.shields.io/badge/Room%20DB-v31%20SQLite-orange.svg)](app/src/main/java/com/example/data/local/AppDatabase.kt)
 
-> **LifeOS v4.0.2** is a privacy-first, local-first native Android productivity and life operating system developed by **Kadhiravan**. Built with Jetpack Compose Material 3, Room SQLite (**v30, 62 entities**), and multi-profile offline storage.
+> **LifeOS v4.0.2** is a privacy-first, local-first native Android productivity and life operating system developed by **Kadhiravan**. Built with Jetpack Compose Material 3, Room SQLite (**v31, 64 entities**), and multi-profile offline storage.
 
 ---
 
@@ -73,7 +73,7 @@ LifeOS is built with strict privacy and architectural guarantees:
 - **MCP Bridge (Optional / Developer):** Local/LAN or HTTPS Model Context Protocol endpoint connector for power users.
 
 ### 💾 Safe Offline Backup & Restore
-- **Deterministic JSON Export & Import (v1 and v2):** Complete SHA-256 checksummed snapshot of all **62** database entities across all profiles (stored unencrypted unless protected by your storage environment).
+- **Deterministic JSON Export & Import (v1 and v2):** Complete SHA-256 checksummed snapshot of all **64** database entities across all profiles (stored unencrypted unless protected by your storage environment).
 - **Version 28 Room SQLite Database:** Non-destructive migrations with zero destructive fallback.
 
 ---
@@ -83,7 +83,7 @@ LifeOS is built with strict privacy and architectural guarantees:
 - **Language:** [Kotlin 2.2.10](https://kotlinlang.org/)
 - **UI Framework:** [Jetpack Compose Material 3](https://developer.android.com/jetpack/compose)
 - **Architecture:** Unidirectional Data Flow (UDF), MVVM, and Repository Pattern
-- **Local Persistence:** [Room SQLite (v28, 62 entities)](https://developer.android.com/training/data-storage/room) & [DataStore Preferences](https://developer.android.com/topic/libraries/architecture/datastore)
+- **Local Persistence:** [Room SQLite (v31, 64 entities)](https://developer.android.com/training/data-storage/room) & [DataStore Preferences](https://developer.android.com/topic/libraries/architecture/datastore)
 - **Asynchronous Flow:** Kotlin Coroutines & `StateFlow`
 - **Background Work & Alarms:** `AlarmManager` (with `SCHEDULE_EXACT_ALARM`) and `WorkManager`
 - **Audio & Haptics:** Android `SoundPool` and `Vibrator`

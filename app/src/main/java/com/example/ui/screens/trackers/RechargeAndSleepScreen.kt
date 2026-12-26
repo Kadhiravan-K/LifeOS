@@ -287,6 +287,12 @@ fun RechargeAndSleepScreen(
                                     }
 
                                     sleepEstimate?.let { est ->
+                                        var adjBedOff by remember(est) {
+                                            mutableIntStateOf(UsageStatsSleepEstimator.timeIsoToOffsetMinutes(est.estimatedBedTimeIso))
+                                        }
+                                        var adjWakeOff by remember(est) {
+                                            mutableIntStateOf(UsageStatsSleepEstimator.timeIsoToOffsetMinutes(est.estimatedWakeTimeIso).coerceAtLeast(adjBedOff + 15))
+                                        }
                                         Surface(
                                             shape = RoundedCornerShape(12.dp),
                                             color = MaterialTheme.colorScheme.surface,
@@ -295,10 +301,10 @@ fun RechargeAndSleepScreen(
                                         ) {
                                             Column(
                                                 modifier = Modifier.padding(12.dp),
-                                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                                verticalArrangement = Arrangement.spacedBy(8.dp)
                                             ) {
                                                 Text(
-                                                    "Estimated Sleep: ${est.estimatedBedTimeIso} → ${est.estimatedWakeTimeIso} (${SleepCalculator.formatDuration(est.inactiveDurationMinutes)})",
+                                                    "Estimated Sleep: ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(adjBedOff)} → ${UsageStatsSleepEstimator.offsetMinutesToTimeIso(adjWakeOff)} (${SleepCalculator.formatDuration((adjWakeOff - adjBedOff).coerceAtLeast(0))})",
                                                     style = MaterialTheme.typography.titleSmall,
                                                     fontWeight = FontWeight.Bold,
                                                     color = MaterialTheme.colorScheme.primary
@@ -309,6 +315,15 @@ fun RechargeAndSleepScreen(
                                                         style = MaterialTheme.typography.bodySmall
                                                     )
                                                 }
+                                                SleepRangeSelectorCard(
+                                                    activeBlocks = est.activeBlocks,
+                                                    bedOffsetMinutes = adjBedOff,
+                                                    wakeOffsetMinutes = adjWakeOff,
+                                                    onRangeChange = { b, w ->
+                                                        adjBedOff = b
+                                                        adjWakeOff = w
+                                                    }
+                                                )
                                                 Text(
                                                     est.disclaimer,
                                                     style = MaterialTheme.typography.labelSmall,
@@ -324,7 +339,11 @@ fun RechargeAndSleepScreen(
                                                     Spacer(Modifier.width(6.dp))
                                                     Button(onClick = {
                                                         editingSleepLog = null
-                                                        prefillEstimate = est
+                                                        prefillEstimate = est.copy(
+                                                            estimatedBedTimeIso = UsageStatsSleepEstimator.offsetMinutesToTimeIso(adjBedOff),
+                                                            estimatedWakeTimeIso = UsageStatsSleepEstimator.offsetMinutesToTimeIso(adjWakeOff),
+                                                            inactiveDurationMinutes = (adjWakeOff - adjBedOff).coerceAtLeast(0)
+                                                        )
                                                         showSleepDialog = true
                                                     }) {
                                                         Text("Review & Save")

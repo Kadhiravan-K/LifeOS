@@ -1827,3 +1827,52 @@ val MIGRATION_29_30 = object : Migration(29, 30) {
         db.execSQL("ALTER TABLE `tasks` ADD COLUMN `dailyValuesJson` TEXT NOT NULL DEFAULT '{}'")
     }
 }
+
+/**
+ * Room v30 → v31:
+ * - Adds customStepPresets on `tasks` for user-defined +/- button steps on measurable tasks
+ * - Adds `custom_challenges` for multiple parallel challenges (75-day, 21-day, custom dates)
+ * - Adds `record_breakers` for Obsession Mode precision sports stopwatch (manual + voice)
+ */
+val MIGRATION_30_31 = object : Migration(30, 31) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `tasks` ADD COLUMN `customStepPresets` TEXT NOT NULL DEFAULT ''")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `custom_challenges` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `title` TEXT NOT NULL,
+                `emoji` TEXT NOT NULL,
+                `startDateIso` TEXT NOT NULL,
+                `targetDays` INTEGER NOT NULL,
+                `status` TEXT NOT NULL,
+                `rulesJson` TEXT NOT NULL,
+                `dailyLogsJson` TEXT NOT NULL,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_custom_challenges_profileId` ON `custom_challenges` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_custom_challenges_status` ON `custom_challenges` (`status`)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `record_breakers` (
+                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                `profileId` INTEGER NOT NULL,
+                `name` TEXT NOT NULL,
+                `emoji` TEXT NOT NULL,
+                `bestDurationMs` INTEGER NOT NULL,
+                `lastDurationMs` INTEGER NOT NULL,
+                `totalAttempts` INTEGER NOT NULL,
+                `historyJson` TEXT NOT NULL,
+                `linkedEntityType` TEXT,
+                `linkedEntityId` INTEGER,
+                `createdAt` INTEGER NOT NULL,
+                `updatedAt` INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_record_breakers_profileId` ON `record_breakers` (`profileId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_record_breakers_linkedEntityId` ON `record_breakers` (`linkedEntityId`)")
+    }
+}
