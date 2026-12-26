@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -334,40 +335,89 @@ fun SleepRangeSelectorCard(
             )
         }
 
-        // Quick -5m / +5m nudge controls for precision
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // Shared Exact-Time Picker + Quick Nudge Controls (visible in ALL 6 views)
+        val context = LocalContext.current
+        val totalMax = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES
+
+        fun openTimePicker(initialIso: String, isBed: Boolean) {
+            val parts = initialIso.split(":")
+            val initH = parts.getOrNull(0)?.toIntOrNull() ?: if (isBed) 23 else 7
+            val initM = parts.getOrNull(1)?.toIntOrNull() ?: 0
+            android.app.TimePickerDialog(
+                context,
+                { _, h, m ->
+                    val pickedIso = String.format(java.util.Locale.US, "%02d:%02d", h, m)
+                    val pickedOff = UsageStatsSleepEstimator.timeIsoToOffsetMinutes(pickedIso)
+                    if (isBed) {
+                        onRangeChange(pickedOff.coerceIn(0, wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                    } else {
+                        onRangeChange(bedOffsetMinutes, pickedOff.coerceIn(bedOffsetMinutes + 15, totalMax))
+                    }
+                },
+                initH,
+                initM,
+                true
+            ).show()
+        }
+
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Bed: $bedIso", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(
-                        onClick = { onRangeChange((bedOffsetMinutes - 5).coerceAtLeast(0), wakeOffsetMinutes) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(26.dp)
-                    ) { Text("-5m", fontSize = 10.sp) }
-                    OutlinedButton(
-                        onClick = { onRangeChange((bedOffsetMinutes + 5).coerceAtMost(wakeOffsetMinutes - 15), wakeOffsetMinutes) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(26.dp)
-                    ) { Text("+5m", fontSize = 10.sp) }
+            Column(
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Bed row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = { openTimePicker(bedIso, isBed = true) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text("🌙 $bedIso ✎", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(-15 to "-15", -5 to "-5", 5 to "+5", 15 to "+15").forEach { (delta, lbl) ->
+                            OutlinedButton(
+                                onClick = {
+                                    onRangeChange((bedOffsetMinutes + delta).coerceIn(0, wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) { Text(lbl, fontSize = 10.sp) }
+                        }
+                    }
                 }
-            }
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Wake: $wakeIso", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OutlinedButton(
-                        onClick = { onRangeChange(bedOffsetMinutes, (wakeOffsetMinutes - 5).coerceAtLeast(bedOffsetMinutes + 15)) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(26.dp)
-                    ) { Text("-5m", fontSize = 10.sp) }
-                    OutlinedButton(
-                        onClick = { onRangeChange(bedOffsetMinutes, (wakeOffsetMinutes + 5).coerceAtMost(UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES)) },
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                        modifier = Modifier.height(26.dp)
-                    ) { Text("+5m", fontSize = 10.sp) }
+                // Wake row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilledTonalButton(
+                        onClick = { openTimePicker(wakeIso, isBed = false) },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        modifier = Modifier.height(30.dp)
+                    ) {
+                        Text("☀️ $wakeIso ✎", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(-15 to "-15", -5 to "-5", 5 to "+5", 15 to "+15").forEach { (delta, lbl) ->
+                            OutlinedButton(
+                                onClick = {
+                                    onRangeChange(bedOffsetMinutes, (wakeOffsetMinutes + delta).coerceIn(bedOffsetMinutes + 15, totalMax))
+                                },
+                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                                modifier = Modifier.height(28.dp)
+                            ) { Text(lbl, fontSize = 10.sp) }
+                        }
+                    }
                 }
             }
         }
