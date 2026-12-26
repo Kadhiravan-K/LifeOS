@@ -3,8 +3,11 @@ package com.example.domain.intelligence
 import com.example.data.local.entities.FocusSessionEntity
 import com.example.data.local.entities.SleepLogEntity
 import com.example.data.local.entities.TaskEntity
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 
 data class PersonalScienceInsight(
@@ -43,7 +46,7 @@ object PersonalScienceEngine {
                 insights.add(
                     PersonalScienceInsight(
                         id = "peak_focus_hour",
-                        title = "Peak Focus Hour: ${String.format("%02d:00", peak.key)}",
+                        title = "Peak Focus Hour: ${String.format(Locale.US, "%02d:00", peak.key)}",
                         detail = "Observed alongside $mins focused min across ${peak.value.size} completed session(s) (n=${completed.size}).",
                         sampleCount = completed.size
                     )
@@ -51,15 +54,15 @@ object PersonalScienceEngine {
             }
         }
 
-        // 2. Sleep Threshold Split (>= 7h vs < 6h vs same-day focus minutes, n >= 7 nights)
+        // 2. Sleep Threshold Split (>= 7h vs < 6h vs same-day focus minutes, only on days with logged focus)
         if (sleepLogs.size >= MIN_SAMPLE_SIZE && completed.isNotEmpty()) {
             val focusByDate = completed.groupBy { it.dateIso }
                 .mapValues { (_, list) -> list.sumOf { it.actualFocusedSeconds } / 60 }
-            val restedDays = sleepLogs.filter { it.durationMinutes >= 420 }
-            val shortDays = sleepLogs.filter { it.durationMinutes < 360 }
+            val restedDays = sleepLogs.filter { it.durationMinutes >= 420 && focusByDate.containsKey(it.dateIso) }
+            val shortDays = sleepLogs.filter { it.durationMinutes < 360 && focusByDate.containsKey(it.dateIso) }
             if (restedDays.size >= 2 && shortDays.size >= 2) {
-                val restedAvg = restedDays.map { focusByDate[it.dateIso] ?: 0 }.average().roundToInt()
-                val shortAvg = shortDays.map { focusByDate[it.dateIso] ?: 0 }.average().roundToInt()
+                val restedAvg = restedDays.mapNotNull { focusByDate[it.dateIso] }.average().roundToInt()
+                val shortAvg = shortDays.mapNotNull { focusByDate[it.dateIso] }.average().roundToInt()
                 insights.add(
                     PersonalScienceInsight(
                         id = "sleep_focus_split",
@@ -95,7 +98,13 @@ object PersonalScienceEngine {
 
     private fun countJsonEntries(rawJson: String): Int {
         val trimmed = rawJson.trim()
-        if (trimmed.isEmpty() || trimmed == "[]" || trimmed == "{}") return 0
-        return trimmed.count { it == ',' } + 1
+        if (trimmed.isEmpty()) return 0
+        return runCatching {
+            when {
+                trimmed.startsWith("[") -> JSONArray(trimmed).length()
+                trimmed.startsWith("{") -> JSONObject(trimmed).length()
+                else -> 0
+            }
+        }.getOrDefault(0)
     }
 }

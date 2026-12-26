@@ -26,12 +26,19 @@ import com.example.utils.DateUtils
 fun IntelligenceDashboardPulse(
     profileId: Long,
     overdueTasksCount: Int,
+    isNightShiftToday: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val container = remember(context) { LifeOsContainer.get(context) }
     val db = container.database
-    val todayIso = remember { DateUtils.todayString() }
+    var todayIso by remember { mutableStateOf(DateUtils.todayString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            todayIso = DateUtils.todayString()
+        }
+    }
 
     val sleepLogs by remember(db, profileId) {
         db.sleepLogDao().getSleepLogsForProfile(profileId)
@@ -50,10 +57,10 @@ fun IntelligenceDashboardPulse(
     }.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val lastSleep = sleepLogs.maxByOrNull { it.dateIso }?.durationMinutes
-    val dailyMode = remember(lastSleep, overdueTasksCount) {
+    val dailyMode = remember(lastSleep, isNightShiftToday, overdueTasksCount) {
         DailyModeAndOutflowsEngine.computeDailyMode(
             lastSleepMinutes = lastSleep,
-            isNightShiftToday = false,
+            isNightShiftToday = isNightShiftToday,
             overdueTasksCount = overdueTasksCount
         )
     }

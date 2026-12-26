@@ -76,7 +76,7 @@ fun CustomChallengesSection(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
-                    Text("Custom Parallel Challenges", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Text("Custom Challenges", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
                         "Run 21-day, 30-day, 75-day, or custom date challenges together",
                         style = MaterialTheme.typography.bodySmall,
@@ -130,7 +130,8 @@ fun CustomChallengesSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "${current.emoji} ${current.title} • Day $dayNum / ${current.targetDays}",
+                                    if (rawDayNum < 1) "${current.emoji} ${current.title} • Not started"
+                                    else "${current.emoji} ${current.title} • Day $dayNum / ${current.targetDays}",
                                     fontWeight = FontWeight.Bold
                                 )
                                 IconButton(
@@ -173,7 +174,7 @@ fun CustomChallengesSection(
                                         Text(parsed.fullRule, style = MaterialTheme.typography.bodySmall)
                                         parsed.mvdFloor?.let { floor ->
                                             Text(
-                                                "MVD floor: $floor",
+                                                "Minimum day: $floor",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )

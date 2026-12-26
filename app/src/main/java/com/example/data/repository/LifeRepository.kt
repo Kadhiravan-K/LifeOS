@@ -254,49 +254,62 @@ class LifeRepository(
 
     suspend fun deleteProfile(id: Long): Boolean {
         if (id == ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID) return false
-        val active = getActiveProfileId()
-        if (active == id) {
-            setActiveProfileId(ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID)
+        val deleted = database.withTransaction {
+            val count = profileDao.deleteCustomProfile(id)
+            if (count > 0) {
+                profileSecurityDao.deleteSecurityForProfile(id)
+                profileSurveyDao.deleteSurveyForProfile(id)
+                taskRepository.deleteAllTasksForProfile(id)
+                habitDao.deleteAllHabitsForProfile(id)
+                honeycombShortcutDao.deleteAllShortcutsForProfile(id)
+                projectDao.deleteAllProjectsForProfile(id)
+                labelDao.deleteAllLabelsForProfile(id)
+                trashDao.deleteAllTrashForProfile(id)
+                planDao.deleteAllMilestonesForProfile(id)
+                planDao.deleteAllPlanTaskCrossRefsForProfile(id)
+                planDao.deleteAllPlanTaskCrossRefsForProfileTasks(id)
+                planDao.deleteAllPlansForProfile(id)
+                lifeRoadmapDao.deleteAllMilestonesForProfile(id)
+                lifeRoadmapDao.deleteAllDreamsForProfile(id)
+                scheduledReportDao.deleteAllConfigsForProfile(id)
+                scheduledReportDao.deleteAllReportsForProfile(id)
+                trackerRepository.deleteAllTrackersForProfile(id)
+                subscriptionRepository.deleteAllSubscriptionsForProfile(id)
+                medicationDao.deleteAllMedicationsForProfile(id)
+                projectWorkspaceDao.deleteAllItemsForProfile(id)
+                projectWorkspaceDao.deleteAllViewsForProfile(id)
+                projectWorkspaceDao.deleteAllCustomStatusesForProfile(id)
+                projectWorkspaceDao.deleteAllCustomPropertiesForProfile(id)
+                database.glossaryDao().deleteAssociationsForProfile(id)
+                database.glossaryDao().deleteLearningCategoriesForProfile(id)
+                database.glossaryDao().deleteUserDataForProfile(id)
+                database.mcpDao().deleteServersForProfile(id)
+                database.mcpDao().clearAuditLogs(id)
+                shiftDao.deleteAllShiftsForProfile(id)
+                shiftDao.deleteAllRotationsForProfile(id)
+                shiftDao.deleteAllAssignmentsForProfile(id)
+                giveGetDao.deleteAllTransactionsForProfile(id)
+                challengeDao.deleteChallengeForProfile(id)
+                database.savedTaskFilterDao().deleteFiltersForProfile(id)
+                database.shoppingDao().deleteItemsForProfile(id)
+                database.shoppingDao().deleteListsForProfile(id)
+                database.focusDao().deleteSessionsForProfile(id)
+                database.streakFreezeDao().deleteTransactionsForProfile(id)
+                database.mobileRechargeDao().deleteRechargesForProfile(id)
+                database.sleepLogDao().deleteSleepLogsForProfile(id)
+                database.calculatorHistoryDao().deleteHistoryForProfile(id)
+                database.obsessionDao().deleteAllCommitmentsForProfile(id)
+                database.obsessionDao().deleteAllMilestonesForProfile(id)
+                database.obsessionDao().deleteAllProfilesForProfile(id)
+                database.customChallengeDao().deleteAllForProfile(id)
+                database.recordBreakerDao().deleteAllForProfile(id)
+                waterLogDao.deleteAllWaterLogsForProfile(id)
+                gamificationDao.deleteProfileForId(id)
+            }
+            count
         }
-        val deleted = profileDao.deleteCustomProfile(id)
-        if (deleted > 0) {
-            profileSecurityDao.deleteSecurityForProfile(id)
-            profileSurveyDao.deleteSurveyForProfile(id)
-            taskRepository.deleteAllTasksForProfile(id)
-            habitDao.deleteAllHabitsForProfile(id)
-            honeycombShortcutDao.deleteAllShortcutsForProfile(id)
-            projectDao.deleteAllProjectsForProfile(id)
-            labelDao.deleteAllLabelsForProfile(id)
-            trashDao.deleteAllTrashForProfile(id)
-            planDao.deleteAllMilestonesForProfile(id)
-            planDao.deleteAllPlanTaskCrossRefsForProfile(id)
-            planDao.deleteAllPlanTaskCrossRefsForProfileTasks(id)
-            planDao.deleteAllPlansForProfile(id)
-            lifeRoadmapDao.deleteAllMilestonesForProfile(id)
-            lifeRoadmapDao.deleteAllDreamsForProfile(id)
-            scheduledReportDao.deleteAllConfigsForProfile(id)
-            scheduledReportDao.deleteAllReportsForProfile(id)
-            trackerRepository.deleteAllTrackersForProfile(id)
-            subscriptionRepository.deleteAllSubscriptionsForProfile(id)
-            medicationDao.deleteAllMedicationsForProfile(id)
-            projectWorkspaceDao.deleteAllItemsForProfile(id)
-            projectWorkspaceDao.deleteAllViewsForProfile(id)
-            projectWorkspaceDao.deleteAllCustomStatusesForProfile(id)
-            projectWorkspaceDao.deleteAllCustomPropertiesForProfile(id)
-            database.glossaryDao().deleteAssociationsForProfile(id)
-            database.glossaryDao().deleteLearningCategoriesForProfile(id)
-            database.glossaryDao().deleteUserDataForProfile(id)
-            database.mcpDao().deleteServersForProfile(id)
-            database.mcpDao().clearAuditLogs(id)
-            shiftDao.deleteAllShiftsForProfile(id)
-            shiftDao.deleteAllRotationsForProfile(id)
-            shiftDao.deleteAllAssignmentsForProfile(id)
-            giveGetDao.deleteAllTransactionsForProfile(id)
-            challengeDao.deleteChallengeForProfile(id)
-            database.customChallengeDao().deleteAllForProfile(id)
-            database.recordBreakerDao().deleteAllForProfile(id)
-            waterLogDao.deleteAllWaterLogsForProfile(id)
-            gamificationDao.deleteProfileForId(id)
+        if (deleted > 0 && getActiveProfileId() == id) {
+            setActiveProfileId(ProfileEntity.DEFAULT_PERSONAL_PROFILE_ID)
         }
         return deleted > 0
     }
@@ -1092,24 +1105,26 @@ class LifeRepository(
             )
             return habitDao.insertHabit(entity)
         } else {
-            val existing = habitDao.getHabitById(id)
-            if (existing != null) {
-                habitDao.updateHabit(
-                    existing.copy(
-                        title = title,
-                        emoji = emoji,
-                        description = description,
-                        reminderTime = reminderTime,
-                        colorHex = colorHex,
-                        habitType = habitType ?: existing.habitType,
-                        unit = unit ?: existing.unit,
-                        targetValue = targetValue ?: existing.targetValue,
-                        targetOperator = targetOperator ?: existing.targetOperator,
-                        frequencyType = frequencyType ?: existing.frequencyType,
-                        frequencyCount = frequencyCount ?: existing.frequencyCount,
-                        frequencyDays = frequencyDays ?: existing.frequencyDays
+            database.withTransaction {
+                val existing = habitDao.getHabitById(id)
+                if (existing != null && existing.profileId == effectiveProfileId) {
+                    habitDao.updateHabit(
+                        existing.copy(
+                            title = title,
+                            emoji = emoji,
+                            description = description,
+                            reminderTime = reminderTime,
+                            colorHex = colorHex,
+                            habitType = habitType ?: existing.habitType,
+                            unit = unit ?: existing.unit,
+                            targetValue = targetValue ?: existing.targetValue,
+                            targetOperator = targetOperator ?: existing.targetOperator,
+                            frequencyType = frequencyType ?: existing.frequencyType,
+                            frequencyCount = frequencyCount ?: existing.frequencyCount,
+                            frequencyDays = frequencyDays ?: existing.frequencyDays
+                        )
                     )
-                )
+                }
             }
             return id
         }

@@ -5,6 +5,7 @@ import com.example.data.local.entities.MobileRechargeEntity
 import com.example.data.local.entities.ShoppingListEntity
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 enum class DailyMode(val label: String, val emoji: String, val hint: String) {
     STEADY("Steady", "🌿", "Balanced pace across habits, tasks & recovery."),
@@ -66,6 +67,12 @@ object DailyModeAndOutflowsEngine {
                 reason = "Well rested (${lastSleepMinutes / 60}h ${lastSleepMinutes % 60}m) with low backlog."
             )
         }
+        if (lastSleepMinutes == null && interruptedSessionsToday == 0 && overdueTasksCount == 0) {
+            return DailyModeAssessment(
+                mode = DailyMode.STEADY,
+                reason = "No sleep or shift data logged yet — steady pace today."
+            )
+        }
         return DailyModeAssessment(
             mode = DailyMode.STEADY,
             reason = "Normal day — steady progress on today's commitments."
@@ -92,10 +99,10 @@ object DailyModeAndOutflowsEngine {
                         category = "Recharge",
                         emoji = "📱",
                         title = "${r.operatorName} (${r.simLabel})",
-                        subtitle = "${r.currency}${r.amount} • ${if (days < 0) "Expired ${-days}d ago" else if (days == 0) "Expires today" else "In ${days}d"}",
+                        subtitle = "${r.currency}${formatAmt(r.amount)} • ${if (days < 0) "Expired ${-days}d ago" else if (days == 0) "Expires today" else "In ${days}d"}",
                         dateIso = r.expiryDateIso,
                         daysUntil = days,
-                        isUrgent = days <= 2
+                        isUrgent = days <= r.reminderDaysBefore.coerceAtLeast(0)
                     )
                 )
             }
@@ -107,7 +114,7 @@ object DailyModeAndOutflowsEngine {
                 val days = ChronoUnit.DAYS.between(today, due).toInt()
                 if (days <= horizonDays) {
                     val verb = if (tx.isLent) "Due from" else "Return to"
-                    val detail = if (tx.isMoney) "${tx.remainingAmount}" else tx.itemDescription.ifBlank { "Item" }
+                    val detail = if (tx.isMoney) formatAmt(tx.remainingAmount) else tx.itemDescription.ifBlank { "Item" }
                     items.add(
                         UpcomingPulseItem(
                             id = "giveget_${tx.id}",
@@ -133,7 +140,7 @@ object DailyModeAndOutflowsEngine {
                         category = "Shopping",
                         emoji = "🛒",
                         title = list.name,
-                        subtitle = "Budget: ${list.currency}$budget",
+                        subtitle = "Budget: ${list.currency}${formatAmt(budget)}",
                         dateIso = todayIso,
                         daysUntil = horizonDays,
                         isUrgent = false
@@ -143,5 +150,11 @@ object DailyModeAndOutflowsEngine {
         }
 
         return items.sortedWith(compareBy<UpcomingPulseItem> { !it.isUrgent }.thenBy { it.daysUntil })
+    }
+
+    private fun formatAmt(value: Double): String {
+        val safe = value.takeIf { it.isFinite() } ?: 0.0
+        return if (safe == safe.toLong().toDouble()) safe.toLong().toString()
+        else String.format(Locale.US, "%.2f", safe)
     }
 }

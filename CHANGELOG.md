@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Backup & Restore v31 (64 Entities):** Added `custom_challenges`, `record_breakers`, and `tasks.customStepPresets` to `DataExportImportManager` (`DATABASE_VERSION = 31`, `ALL_ENTITY_KEYS.size = 64`).
 
 ### Verification (Room v31 Latest)
-- `testDebugUnitTest`: **104 suites, 830 tests, 0 failures, 0 errors, 0 skipped** (including `V31FeaturesAndMigrationUnitTest`).
+- `testDebugUnitTest`: **105 suites, 839 tests, 0 failures, 0 errors, 0 skipped** (including `V31FeaturesAndMigrationUnitTest` and `OfflineIntelligenceUnitTest`).
 - `compileDebugAndroidTestKotlin`: **PASS**
 - `lintDebug`: **0 errors, 82 warnings** (43 filtered by baseline)
 - `lintRelease`: **0 errors, 80 warnings** (40 filtered by baseline)

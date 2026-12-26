@@ -153,6 +153,7 @@ fun RecordBreakerSection(
     // Voice control state (prefer on-device SpeechRecognizer API 31+ with EXTRA_PREFER_OFFLINE)
     var voiceActive by remember { mutableStateOf(false) }
     var voiceRetryCount by remember { mutableIntStateOf(0) }
+    var voiceRetryJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val activeRecord = records.firstOrNull { it.id == selectedId }
     val latestActiveRecord by rememberUpdatedState(activeRecord)
     val latestVoiceActive by rememberUpdatedState(voiceActive)
@@ -170,7 +171,8 @@ fun RecordBreakerSection(
     }
     DisposableEffect(recognizer, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && voiceActive) {
+            if (event == Lifecycle.Event.ON_STOP && latestVoiceActive) {
+                voiceRetryJob?.cancel()
                 voiceActive = false
                 runCatching { recognizer?.stopListening() }
                 runCatching { recognizer?.cancel() }
@@ -178,6 +180,7 @@ fun RecordBreakerSection(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            voiceRetryJob?.cancel()
             lifecycleOwner.lifecycle.removeObserver(observer)
             runCatching { recognizer?.cancel() }
             runCatching { recognizer?.destroy() }
@@ -190,6 +193,7 @@ fun RecordBreakerSection(
             voiceActive = false
             return
         }
+        voiceRetryJob?.cancel()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -202,17 +206,22 @@ fun RecordBreakerSection(
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() {}
             override fun onError(error: Int) {
-                val isFatal = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ||
-                    error == SpeechRecognizer.ERROR_AUDIO ||
-                    error == SpeechRecognizer.ERROR_CLIENT ||
-                    error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
-                if (isFatal || !latestVoiceActive || voiceRetryCount >= 3) {
+                val fatalMsg = when (error) {
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Microphone permission needed."
+                    SpeechRecognizer.ERROR_AUDIO -> "Microphone audio error."
+                    SpeechRecognizer.ERROR_CLIENT -> "Voice service stopped."
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Voice service busy — try again."
+                    else -> null
+                }
+                if (fatalMsg != null || !latestVoiceActive || voiceRetryCount >= 3) {
+                    voiceRetryJob?.cancel()
                     voiceActive = false
-                    statusFeedback = if (isFatal) "Voice stopped (device error $error)." else "Voice paused — tap mic to resume."
+                    statusFeedback = fatalMsg ?: "Voice paused — tap mic to resume."
                     return
                 }
                 voiceRetryCount += 1
-                scope.launch {
+                voiceRetryJob?.cancel()
+                voiceRetryJob = scope.launch {
                     delay(400L * voiceRetryCount)
                     if (latestVoiceActive) runCatching { rec.startListening(intent) }
                 }
@@ -221,14 +230,20 @@ fun RecordBreakerSection(
                 voiceRetryCount = 0
                 val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()?.lowercase(Locale.US) ?: ""
+                var stopped = false
                 when {
                     "start" in spoken || "go" in spoken -> cmdStart()
                     "pause" in spoken || "hold" in spoken -> cmdPause()
                     "lap" in spoken || "mark" in spoken -> cmdLap()
                     "reset" in spoken -> cmdReset()
-                    "stop" in spoken || "finish" in spoken -> latestActiveRecord?.let { cmdStopAndSave(it) }
+                    "stop" in spoken || "finish" in spoken -> {
+                        stopped = true
+                        voiceRetryJob?.cancel()
+                        voiceActive = false
+                        latestActiveRecord?.let { cmdStopAndSave(it) }
+                    }
                 }
-                if (latestVoiceActive) runCatching { rec.startListening(intent) }
+                if (!stopped && latestVoiceActive) runCatching { rec.startListening(intent) }
             }
             override fun onPartialResults(partialResults: Bundle?) {}
             override fun onEvent(eventType: Int, params: Bundle?) {}
@@ -311,8 +326,8 @@ fun RecordBreakerSection(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "Best PR: ${formatSportsClock(rb.bestDurationMs)} • ${rb.totalAttempts} tries" +
-                                        (rb.linkedEntityType?.let { " • Linked $it" } ?: ""),
+                                    "Best: ${formatSportsClock(rb.bestDurationMs)} • ${rb.totalAttempts} attempts" +
+                                        (rb.linkedEntityType?.let { " • ${it.lowercase().replaceFirstChar(Char::uppercase)}" } ?: ""),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )

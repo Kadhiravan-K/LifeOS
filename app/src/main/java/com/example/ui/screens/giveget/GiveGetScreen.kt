@@ -971,7 +971,11 @@ private fun GiveGetEditDialog(
                             }
                             syncType()
                             val amount = if (isMoney) (amountText.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0) else 0.0
-                            val initialStatus = if (isGift) "GIFTED" else "PENDING"
+                            val updatedStatus = when {
+                                isGift -> "GIFTED"
+                                initialTransaction == null || initialTransaction.status == "GIFTED" -> "PENDING"
+                                else -> initialTransaction.status
+                            }
                             val safeReturnDate = if (isGift) null else expectedReturnDateIso.trim().ifBlank { null }
                             val tx = (initialTransaction ?: GiveGetTransactionEntity(
                                 profileId = profileId,
@@ -987,7 +991,7 @@ private fun GiveGetEditDialog(
                                 expectedReturnDateIso = safeReturnDate,
                                 hasReminder = if (isGift || safeReturnDate == null) false else hasReminder,
                                 notes = notes.trim(),
-                                status = initialTransaction?.status ?: initialStatus,
+                                status = updatedStatus,
                                 updatedAt = System.currentTimeMillis()
                             )
                             onSave(tx)
@@ -1012,7 +1016,7 @@ private fun GiveGetRepaymentDialog(
     onDismiss: () -> Unit,
     onConfirmRepayment: (Double) -> Unit
 ) {
-    var amountText by remember { mutableStateOf(transaction.remainingAmount.toString()) }
+    var amountText by remember { mutableStateOf(String.format(Locale.US, "%.2f", transaction.remainingAmount.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0)) }
     val parsedAmount = amountText.trim().toDoubleOrNull()?.takeIf { it.isFinite() }
     val remaining = transaction.remainingAmount.takeIf { it.isFinite() && it >= 0.0 } ?: 0.0
     val isValidAmount = parsedAmount != null && parsedAmount > 0.0 && parsedAmount <= remaining + 0.001

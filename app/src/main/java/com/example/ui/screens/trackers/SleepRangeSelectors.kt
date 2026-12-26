@@ -46,8 +46,8 @@ enum class SleepSelectorMode(val label: String) {
     BLOCK_VIEW("Block View"),
     TIMELINE_VIEW("Timeline Chart"),
     CLOCK_DIAL("Clock Dial"),
-    GAP_PICKER("Gap Picker"),
-    SPLIT_ZOOM("Split Zoom"),
+    GAP_PICKER("Detected Gaps"),
+    SPLIT_ZOOM("Fine-Tune"),
     NIGHT_STACK("7-Night Stack")
 }
 
@@ -391,10 +391,11 @@ fun SleepRangeSelectorCard(
                         Text("🌙 $bedIso ✎", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val maxBed = (wakeOffsetMinutes - 15).coerceAtLeast(0)
                         listOf(-15 to "-15", -5 to "-5", 5 to "+5", 15 to "+15").forEach { (delta, lbl) ->
                             OutlinedButton(
                                 onClick = {
-                                    onRangeChange((bedOffsetMinutes + delta).coerceIn(0, wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                                    onRangeChange((bedOffsetMinutes + delta).coerceIn(0, maxBed), wakeOffsetMinutes)
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                 modifier = Modifier.height(28.dp)
@@ -416,10 +417,11 @@ fun SleepRangeSelectorCard(
                         Text("☀️ $wakeIso ✎", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val minWake = (bedOffsetMinutes + 15).coerceAtMost(totalMax)
                         listOf(-15 to "-15", -5 to "-5", 5 to "+5", 15 to "+15").forEach { (delta, lbl) ->
                             OutlinedButton(
                                 onClick = {
-                                    onRangeChange(bedOffsetMinutes, (wakeOffsetMinutes + delta).coerceIn(bedOffsetMinutes + 15, totalMax))
+                                    onRangeChange(bedOffsetMinutes, (wakeOffsetMinutes + delta).coerceIn(minWake, totalMax))
                                 },
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                                 modifier = Modifier.height(28.dp)
@@ -496,10 +498,13 @@ private fun CalendarBlockSleepSelector(
                                 .roundToInt()
                                 .coerceIn(0, UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES)
                             val snapped = (tappedMin / 5) * 5
+                            val totalMax = UsageStatsSleepEstimator.WINDOW_TOTAL_MINUTES
                             if (draggingBed) {
-                                onRangeChange(snapped.coerceAtMost(wakeOffsetMinutes - 15), wakeOffsetMinutes)
+                                val maxBed = (wakeOffsetMinutes - 15).coerceAtLeast(0)
+                                onRangeChange(snapped.coerceIn(0, maxBed), wakeOffsetMinutes)
                             } else {
-                                onRangeChange(bedOffsetMinutes, snapped.coerceAtLeast(bedOffsetMinutes + 15))
+                                val minWake = (bedOffsetMinutes + 15).coerceAtMost(totalMax)
+                                onRangeChange(bedOffsetMinutes, snapped.coerceIn(minWake, totalMax))
                             }
                         }
                     )
@@ -807,7 +812,7 @@ private fun GapPickerSleepSelector(
             FilterChip(
                 selected = mergeBriefChecks,
                 onClick = { mergeBriefChecks = !mergeBriefChecks },
-                label = { Text("Merge <10m checks", fontSize = 10.sp) }
+                label = { Text("Ignore brief checks (<10m)", fontSize = 10.sp) }
             )
         }
 
@@ -972,7 +977,7 @@ private fun NightStackSleepSelector(
         }
         // Tonight row with active screen-on blocks
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text("Now", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = tonightColor, modifier = Modifier.width(34.dp))
+            Text("Tonight", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = tonightColor, modifier = Modifier.width(38.dp))
             Canvas(
                 modifier = Modifier.weight(1f).height(18.dp).clip(RoundedCornerShape(5.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))

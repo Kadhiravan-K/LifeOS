@@ -58,7 +58,7 @@ LifeOS follows least-privilege principles:
 
 6. PERMITTED USE & INTELLECTUAL PROPERTY
 - LifeOS is licensed as open-source software under the terms of the MIT License, unless otherwise specified in repository licensing headers.
-- You may use LifeOS for personal, non-commercial, or internal productivity purposes in accordance with applicable local, national, and international laws.
+- You may use LifeOS for personal, educational, or commercial productivity purposes in accordance with the MIT License and applicable laws.
 - You agree not to use LifeOS for unlawful, fraudulent, or hazardous activities where software malfunction could lead to injury, loss of life, or environmental damage.
 
 7. DISCLAIMER OF WARRANTIES
@@ -92,7 +92,7 @@ LifeOS creates local records in your device's private sandboxed SQLite database 
 - Task items, descriptions, due dates, and recurrence rules.
 - Habits, streaks, challenge progress, and water intake logs.
 - Medication names, dosage instructions, times, and adherence logs.
-- Shifts, Give & Get entries, Life Roadmap milestones/dreams, glossary notes, and scheduled productivity reports.
+- Shifts, Give & Get entries, Life Roadmap milestones/dreams, Obsession Mode profiles/milestones, Record Breaker PRs, custom challenges, focus sessions, sleep logs, shopping lists, mobile recharges, calculator history, glossary notes, and scheduled productivity reports.
 - Gamification ranks, level XP, unlocked achievements, and avatar states.
 - Salted PBKDF2 lock hashes (never plaintext PINs/passwords), visual preferences, custom color presets, quiet hours, and notification configurations.
 - Legal consent status, accepted document versions, and acceptance timestamps.
@@ -104,12 +104,12 @@ LifeOS requests Android permissions solely for essential local functionality and
 - RECEIVE_BOOT_COMPLETED: Used to restore local reminders, scheduled reports, and widgets after device reboot or app update.
 - VIBRATE: Used to provide tactile feedback for completions, alarms, and task toggles.
 - PACKAGE_USAGE_STATS (Optional / Opt-in): Used strictly on-device when you explicitly enable Auto-Detect Sleep from Phone Screen Time to find your longest overnight phone-inactivity gap and propose an estimated sleep window for your review and confirmation. Never uploaded or shared.
-- RECORD_AUDIO (Optional / Opt-in): Used strictly on-device when you tap the microphone button in Obsession Mode → Record Breaker to control the sports stopwatch hands-free via Android SpeechRecognizer ("start", "pause", "stop", "lap", "reset"). Never recorded, saved, or uploaded.
+- RECORD_AUDIO (Optional / Opt-in): Used only when you tap the microphone button in Obsession Mode → Record Breaker to control the sports stopwatch with voice commands ("start", "pause", "stop", "lap", "reset"). LifeOS requests on-device/offline recognition when supported (Android 12+ with offline pack); if unavailable, fallback behavior depends on your device's configured speech recognition service. LifeOS itself never records, saves, or uploads audio.
 - Contact Picker (PickContact Intent): Used only when you tap Pick Contact inside Give & Get. Reads only the single display name you select — LifeOS does NOT request READ_CONTACTS permission.
 - Storage / Document Picker: Invoked via Android Storage Access Framework (SAF) when you export or restore local JSON backups (SHA-256 verified, stored unencrypted unless secured by your storage medium).
 
 4. NETWORK ACCESS
-LifeOS does NOT declare standalone remote telemetry or cloud-sync endpoints and does NOT require Android INTERNET permission for its offline productivity features. Library dependencies (Google Play Billing and Jetpack WorkManager) merge INTERNET, ACCESS_NETWORK_STATE, and BILLING solely for Play Store subscription management, and the optional MCP Bridge connects only when you explicitly configure a local/LAN or HTTPS endpoint. LifeOS never uploads analytics, personal productivity logs, or crash telemetry without your explicit action.
+LifeOS does NOT declare standalone remote telemetry or cloud-sync endpoints and does NOT require Android INTERNET permission for its offline productivity features. Library dependencies (Google Play Billing and Jetpack WorkManager) merge INTERNET, ACCESS_NETWORK_STATE, and BILLING solely for Play Store subscription management, and the optional MCP Bridge connects only when you explicitly configure a local/LAN or HTTPS endpoint. LifeOS never collects or uploads analytics or crash telemetry.
 
 5. DATA RETENTION & USER CONTROL
 - You have absolute control over your information.

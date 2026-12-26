@@ -278,7 +278,8 @@ fun DashboardScreen(
             val pulseProfileId by viewModel.activeProfileIdFlow.collectAsStateWithLifecycle()
             IntelligenceDashboardPulse(
                 profileId = pulseProfileId,
-                overdueTasksCount = uiState.overdueTasks.size
+                overdueTasksCount = uiState.overdueTasks.size,
+                isNightShiftToday = todayEffectiveShift?.isOvernight == true
             )
             Spacer(modifier = Modifier.height(10.dp))
         }

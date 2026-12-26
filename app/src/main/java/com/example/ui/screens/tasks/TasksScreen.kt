@@ -704,10 +704,13 @@ fun TasksScreen(
                     uiState.filteredTasks
                 } else {
                     val q = uiState.searchQuery.trim()
+                    val projectNameById = uiState.projects.associate { it.id to it.name }
                     val base = if (q.isBlank()) uiState.allTasks else uiState.allTasks.filter { t ->
                         t.title.contains(q, ignoreCase = true) ||
                             t.description.contains(q, ignoreCase = true) ||
-                            t.category.contains(q, ignoreCase = true)
+                            t.category.contains(q, ignoreCase = true) ||
+                            (t.projectId?.let { projectNameById[it]?.contains(q, ignoreCase = true) } == true) ||
+                            t.labels.any { lbl -> lbl.name.contains(q, ignoreCase = true) }
                     }
                     val saved = activeSavedFilter
                     val filtered = if (saved != null) {
