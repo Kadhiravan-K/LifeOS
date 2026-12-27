@@ -217,7 +217,7 @@ fun RecordBreakerSection(
                     val wasActive = latestVoiceActive
                     voiceRetryJob?.cancel()
                     voiceActive = false
-                    if (wasActive || fatalMsg != null) {
+                    if (wasActive) {
                         statusFeedback = fatalMsg ?: "Voice paused — tap mic to resume."
                     }
                     return

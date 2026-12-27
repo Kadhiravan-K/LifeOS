@@ -29,7 +29,7 @@ Version: $CURRENT_TERMS_VERSION
 Welcome to LifeOS. By downloading, installing, launching, accessing, or using the LifeOS mobile application ("Application", "Service", or "Software"), you agree to be bound by these Terms & Conditions ("Terms"). If you do not agree to these Terms, you must not use or access LifeOS and must immediately uninstall the Application.
 
 2. OFFLINE-FIRST ARCHITECTURE & NO REMOTE ACCOUNT
-LifeOS is engineered as an offline-first, local-only productivity environment:
+LifeOS is engineered as an offline-first, local-first productivity environment:
 - No remote user accounts, cloud authentication, or centralized servers are operated by LifeOS.
 - All tasks, subtasks, habits, custom parallel challenges, Obsession Mode profiles, Record Breaker stopwatch PRs, focus sessions, sleep logs, shopping lists, mobile recharge & subscription records, shifts, Give & Get entries, calculator history, notes/glossary, medication schedules, hydration records, scheduled reports, and personal preferences remain stored locally on your device.
 - You do not need to provide email addresses, passwords, phone numbers, or external credentials to use the Application.
@@ -98,7 +98,7 @@ LifeOS creates local records in your device's private sandboxed SQLite database 
 - Legal consent status, accepted document versions, and acceptance timestamps.
 
 3. DEVICE PERMISSIONS & HOW THEY ARE USED
-LifeOS requests Android permissions solely for essential local functionality and Play Billing:
+LifeOS requests Android permissions only for essential local functionality, optional user-initiated features, and Play Billing:
 - POST_NOTIFICATIONS (Android 13+): Used exclusively to present local task reminders, medicine alerts, and scheduled productivity reports on your device. No notification payloads are sent over any remote push server.
 - SCHEDULE_EXACT_ALARM & USE_FULL_SCREEN_INTENT: Used to trigger accurate medicine alerts and P1 priority smart alarms at your specified times.
 - RECEIVE_BOOT_COMPLETED: Used to restore local reminders, scheduled reports, and widgets after device reboot or app update.
@@ -109,7 +109,7 @@ LifeOS requests Android permissions solely for essential local functionality and
 - Storage / Document Picker: Invoked via Android Storage Access Framework (SAF) when you export or restore local JSON backups (SHA-256 verified, stored unencrypted unless secured by your storage medium).
 
 4. NETWORK ACCESS
-LifeOS does NOT declare standalone remote telemetry or cloud-sync endpoints and does NOT require Android INTERNET permission for its offline productivity features. Library dependencies (Google Play Billing and Jetpack WorkManager) merge INTERNET, ACCESS_NETWORK_STATE, and BILLING solely for Play Store subscription management, and the optional MCP Bridge connects only when you explicitly configure a local/LAN or HTTPS endpoint. LifeOS never collects or uploads analytics or crash telemetry.
+LifeOS does NOT declare standalone remote telemetry or cloud-sync endpoints and does NOT require Android INTERNET permission for its offline productivity features. Library dependencies (Google Play Billing and Jetpack WorkManager) merge INTERNET, ACCESS_NETWORK_STATE, and BILLING, used only for Play Store subscription management and the optional MCP Bridge (when you explicitly configure a local/LAN or HTTPS endpoint). LifeOS never collects or uploads analytics or crash telemetry.
 
 5. DATA RETENTION & USER CONTROL
 - You have absolute control over your information.
@@ -118,7 +118,7 @@ LifeOS does NOT declare standalone remote telemetry or cloud-sync endpoints and 
 - You may export your entire database at any time using the Settings -> Data & Storage -> Backup feature.
 
 6. CHILDREN'S PRIVACY
-Because LifeOS operates entirely offline and collects zero personal data, it does not knowingly collect or solicit personal information from children or any individuals.
+Because LifeOS is offline-first and collects zero personal data, it does not knowingly collect or solicit personal information from children or any individuals.
 
 7. CHANGES TO THIS PRIVACY POLICY
 Any modifications to this Privacy Policy will be reflected in an incremented version number. Material policy revisions will be presented in-app for your explicit review and acknowledgment.
